@@ -1,19 +1,19 @@
 # OrbitalStasis
 
-A strictly **server-side** Fabric mod for **Minecraft 26.3** (Java 25) that makes wireless fishing-rod ender pearl stasis chambers work reliably across dimension changes, chunk unloads, item storage, and server restarts — with **zero client-side installation required**.
+A **server-side** Fabric mod for **Minecraft 26.3** (Java 25) that makes wireless fishing-rod ender pearl stasis chambers work reliably across dimension changes, chunk unloads, item storage, and server restarts — working seamlessly in **both Singleplayer (integrated server / LAN) and Dedicated Servers**, with **zero client-side installation required** for multiplayer players.
 
 ---
 
 ## Design Philosophy
 
-- **Vanilla Clients Out of the Box:** Declared with `"environment": "server"` in [`fabric.mod.json`](src/main/resources/fabric.mod.json) and compiled against `loom.serverOnlyMinecraftJar()`. Clients connect with completely unmodded vanilla Minecraft 26.3.
-- **Pure Vanilla Mechanics:** No cooldowns, combat tags, warm-up delays, per-player chamber caps, custom lore, custom glint overrides, or custom commands.
+- **Server-Side Only in Multiplayer, Ready for Singleplayer Too:** Declared with `"environment": "*"` and a `main` entrypoint in [`fabric.mod.json`](src/main/resources/fabric.mod.json) while compiling strictly against `loom.serverOnlyMinecraftJar()` and guarding every Mixin with `ServerLevel` checks. Dedicated servers run it without requiring clients to install any mod, and singleplayer/LAN hosts get the exact same server-side mechanics out of the box.
+- **Pure Vanilla Mechanics:** No cooldowns, combat tags, warm-up delays, per-player chamber caps, custom lore, custom glint overrides, or custom commands. Vanilla ender pearl chunk loading remains untouched.
 - **Zero Marker Entities:** Pressure plates are locked directly at the block-state level without spawning invisible armor stands or marker entities.
-- **Zero Idle Chunk Loading:** Chamber chunks are never kept force-loaded while waiting; they load on demand for 10 server ticks only when a recall is triggered.
+- **Zero Idle Chunk Loading:** Chamber chunks are never kept force-loaded by OrbitalStasis while waiting; they load on demand for 10 server ticks only when a recall is triggered.
 
 ---
 
-## Requirements & Server Installation
+## Requirements & Installation
 
 | Requirement | Version |
 | :--- | :--- |
@@ -21,13 +21,17 @@ A strictly **server-side** Fabric mod for **Minecraft 26.3** (Java 25) that make
 | **Java** | `25` |
 | **Fabric Loader** | `>= 0.20.1` |
 | **Fabric API** | `0.169.0+26.3` |
-| **Client Mod Required?** | **No** (100% server-side) |
+| **Client Mod Required (Multiplayer)?** | **No** (server-side only; unmodded vanilla clients can join) |
 
-### Installing on a Dedicated Server
-
+### Dedicated Server
 1. Install **Fabric Loader** (`>= 0.20.1`) for Minecraft **26.3** with **Java 25**.
 2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.0.jar` into your server's `mods/` directory.
-3. Start the server normally. No client installation or world migration is required.
+3. Start the server normally. Unmodded vanilla clients can connect and use stasis chambers immediately.
+
+### Singleplayer / Open to LAN
+1. Install **Fabric Loader** (`>= 0.20.1`) for Minecraft **26.3** on your client.
+2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.0.jar` into your `.minecraft/mods/` directory.
+3. Launch Minecraft and load any Singleplayer world (LAN guests still need zero mods).
 
 ---
 
@@ -165,6 +169,7 @@ Right-click (`use`) the bound fishing rod anywhere, in any dimension:
 │   └── test/
 │       └── java/com/zestiex/orbitalstasis/
 │           ├── ChamberTicketConfigTest.java
+│           ├── ModMetadataTest.java
 │           ├── RodTagHelperTest.java
 │           └── StasisSavedDataTest.java
 └── LICENSE
@@ -191,6 +196,7 @@ The built mod JAR is output to `build/libs/orbital_stasis-0.1.0.jar`.
 - [`StasisSavedDataTest`](src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java): `Codec` / `NbtOps` serialization round-trips across Overworld/Nether/End, multi-rod plate lock reference counting, `removeAllAtPlate`, and chunk-scoped `pending_unlocks`.
 - [`RodTagHelperTest`](src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java): NBT tag read/write/clear lifecycle, malformed UUID handling, and `CustomData` preservation of unrelated keys.
 - [`ChamberTicketConfigTest`](src/test/java/com/zestiex/orbitalstasis/ChamberTicketConfigTest.java): Verifies `RECALL_TICKET_RADIUS == 2` resolves to chunk level `31` (`ChunkLevel.isEntityTicking(31)`), `RECALL_TICKET_DURATION_TICKS == 10`, and `STASIS_TICKET_TYPE` flags (`doesLoad`, `doesSimulate`, `shouldKeepDimensionActive`, non-persistent).
+- [`ModMetadataTest`](src/test/java/com/zestiex/orbitalstasis/ModMetadataTest.java): Verifies `fabric.mod.json` uses `"environment": "*"` with the `main` entrypoint and `orbital_stasis.mixins.json` registers all 8 mixins under `"mixins"` so both Singleplayer and Dedicated Servers load the mod.
 
 ### Creating a Release
 

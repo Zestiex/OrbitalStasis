@@ -15,6 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.projectile.FishingHook;
@@ -44,6 +45,14 @@ import java.util.UUID;
  * <p>All public methods must run on the main server thread.
  */
 public final class ChamberManager {
+	/**
+	 * Number of consecutive server ticks (25 ticks = 1.25s) a bobber must remain on a pressure
+	 * plate before locking the plate, playing the connect click, and discarding the bobber.
+	 */
+	public static final int BIND_DELAY_TICKS = 25;
+
+	public static final float BIND_CLICK_PITCH = 1.4F;
+
 	public static final int RECALL_TICKET_DURATION_TICKS = 10;
 
 	/**
@@ -71,6 +80,21 @@ public final class ChamberManager {
 		ServerTickEvents.END_SERVER_TICK.register(ChamberManager::onServerTick);
 		ServerChunkEvents.CHUNK_LOAD.register(ChamberManager::onChunkLoad);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearRuntimeState());
+	}
+
+	public static int nextBindTickCount(
+			@Nullable BlockPos previousPos,
+			int previousTicks,
+			@Nullable BlockPos currentPos
+	) {
+		if (currentPos == null) {
+			return 0;
+		}
+		return currentPos.equals(previousPos) ? previousTicks + 1 : 1;
+	}
+
+	public static boolean isBindReady(int contactTicks) {
+		return contactTicks >= BIND_DELAY_TICKS;
 	}
 
 	public static boolean tryBindBobberToPlate(
@@ -101,6 +125,16 @@ public final class ChamberManager {
 		StasisSavedData.get(level.getServer()).putChamber(chamberId, data);
 
 		forcePlatePowered(level, immutablePos, state, plate);
+		level.playSound(
+				null,
+				player.getX(),
+				player.getY(),
+				player.getZ(),
+				SoundEvents.LEVER_CLICK,
+				SoundSource.BLOCKS,
+				1.0F,
+				BIND_CLICK_PITCH
+		);
 		hook.discard();
 		return true;
 	}

@@ -1,5 +1,6 @@
 package com.zestiex.orbitalstasis.mixin;
 
+import com.zestiex.orbitalstasis.bridge.FishingHookHandTracker;
 import com.zestiex.orbitalstasis.bridge.PressurePlateAccess;
 import com.zestiex.orbitalstasis.core.ChamberManager;
 import net.minecraft.core.BlockPos;
@@ -75,10 +76,11 @@ public abstract class BasePressurePlateBlockMixin implements PressurePlateAccess
 	}
 
 	/**
-	 * Binds a landed/colliding fishing bobber to this pressure plate before vanilla entity-inside
-	 * handling runs, forcing the plate powered and cleanly discarding the bobber.
+	 * Records per-tick contact between a fishing bobber and this pressure plate while letting
+	 * vanilla entity-inside behavior run naturally; {@link FishingHookMixin} binds the chamber once
+	 * the bobber rests on the plate for {@link ChamberManager#BIND_DELAY_TICKS} ticks.
 	 */
-	@Inject(method = "entityInside", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "entityInside", at = @At("HEAD"))
 	private void orbitalStasis$onEntityInside(
 			BlockState state,
 			Level level,
@@ -88,13 +90,11 @@ public abstract class BasePressurePlateBlockMixin implements PressurePlateAccess
 			boolean isPrecise,
 			CallbackInfo ci
 	) {
-		if (level instanceof ServerLevel serverLevel
+		if (level instanceof ServerLevel
 				&& entity instanceof FishingHook hook
 				&& !hook.isRemoved()
 				&& hook.getBoundingBox().intersects(TOUCH_AABB.move(pos))) {
-			if (ChamberManager.tryBindBobberToPlate(serverLevel, pos, state, (BasePressurePlateBlock) (Object) this, hook)) {
-				ci.cancel();
-			}
+			((FishingHookHandTracker) hook).orbitalStasis$recordPlateContact(pos);
 		}
 	}
 

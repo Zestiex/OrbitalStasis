@@ -2,36 +2,195 @@
 
 A strictly **server-side** Fabric mod for **Minecraft 26.3** (Java 25) that makes wireless fishing-rod ender pearl stasis chambers work reliably across dimension changes, chunk unloads, item storage, and server restarts — with **zero client-side installation required**.
 
-## How It Works (Vanilla UX)
+---
 
-1. Build a normal ender pearl stasis chamber with any pressure plate (wooden, stone, polished blackstone, or weighted gold/iron) holding open an adjacent trapdoor above a bubble column with your thrown ender pearl.
-2. Cast a fishing rod so its bobber lands on the pressure plate:
-   - The plate locks in its powered state (no armor stands or marker entities).
-   - The bobber is cleanly discarded and its unique `chamberId` UUID is written into the fishing rod's `minecraft:custom_data` component.
-   - You can travel to other dimensions, unload chunks, store the rod in chests/bundles/shulker boxes/ender chests, or restart the server.
-3. Right-click the bound fishing rod anywhere, in any dimension:
-   - The `chamberId` is consumed, the vanilla fishing rod retrieve sound plays, and the target chunk receives a temporary entity-ticking (`level 31`) ticket for **10 server ticks**.
-   - The pressure plate unpowers, the trapdoor closes, and your suspended ender pearl collides and teleports you home.
-   - If the chamber was broken or the rod was duplicated/stale, the tag is stripped and the rod casts normally.
+## Design Philosophy
 
-## Architecture
+- **Vanilla Clients Out of the Box:** Declared with `"environment": "server"` in [`fabric.mod.json`](src/main/resources/fabric.mod.json) and compiled against `loom.serverOnlyMinecraftJar()`. Clients connect with completely unmodded vanilla Minecraft 26.3.
+- **Pure Vanilla Mechanics:** No cooldowns, combat tags, warm-up delays, per-player chamber caps, custom lore, custom glint overrides, or custom commands.
+- **Zero Marker Entities:** Pressure plates are locked directly at the block-state level without spawning invisible armor stands or marker entities.
+- **Zero Idle Chunk Loading:** Chamber chunks are never kept force-loaded while waiting; they load on demand for 10 server ticks only when a recall is triggered.
 
-- **Zero-Entity Pressure Plate Locking**:
-  - [`BasePressurePlateBlockMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/BasePressurePlateBlockMixin.java) & [`WeightedPressurePlateBlockMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/WeightedPressurePlateBlockMixin.java) intercept bobber collisions (`entityInside`) and cancel scheduled unpower ticks (`tick` / `checkPressed`) for locked plates without spawning entities or scheduling idle ticks.
-- **On-Demand Chunk Loading**:
-  - [`FishingRodItemMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/FishingRodItemMixin.java) & [`ChamberManager`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) add a non-persistent `TicketType` (`radius = 2` -> chunk level `31`, entity-ticking) for `10` server ticks and remove it cleanly via `ServerTickEvents.END_SERVER_TICK`.
-- **World Persistence & Orphan Cleanup**:
-  - [`StasisSavedData`](src/main/java/com/zestiex/orbitalstasis/data/StasisSavedData.java) persists active bindings (`UUID -> ChamberData`) and deferred unlocks to the Overworld's `SavedDataStorage` via Mojang `Codec`.
-  - [`ServerLevelMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/ServerLevelMixin.java) immediately removes bindings when a pressure plate is broken or replaced.
-  - [`EntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/EntityMixin.java), [`ItemEntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/ItemEntityMixin.java), and [`LivingEntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/LivingEntityMixin.java) unbind chambers when dropped bound fishing rods (or containers holding them) are destroyed or despawn, while ignoring chunk unloads and player/hopper/mob pickups.
+---
+
+## Requirements & Server Installation
+
+| Requirement | Version |
+| :--- | :--- |
+| **Minecraft** | `26.3` |
+| **Java** | `25` |
+| **Fabric Loader** | `>= 0.20.1` |
+| **Fabric API** | `0.169.0+26.3` |
+| **Client Mod Required?** | **No** (100% server-side) |
+
+### Installing on a Dedicated Server
+
+1. Install **Fabric Loader** (`>= 0.20.1`) for Minecraft **26.3** with **Java 25**.
+2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.0.jar` into your server's `mods/` directory.
+3. Start the server normally. No client installation or world migration is required.
+
+---
+
+## Player Guide (How It Works)
+
+### 1. Build a Vanilla Stasis Chamber
+Build any standard ender pearl stasis chamber:
+- Water column (e.g., soul sand bubble column) holding a thrown ender pearl.
+- A trapdoor positioned to collide with the pearl when closed, held open by a redstone signal from any pressure plate (`PressurePlateBlock` or `WeightedPressurePlateBlock` — wood, stone, polished blackstone, gold, or iron).
+
+### 2. Bind a Fishing Rod
+Cast an unbound fishing rod so its bobber lands on / collides with the pressure plate:
+- The pressure plate immediately locks in its full powered state (`POWERED = true` or `POWER = 15`), plays its vanilla click-on sound, and keeps the trapdoor open.
+- The fishing bobber is cleanly discarded so it never snaps back when you leave the area or change dimensions.
+- A unique `UUID` (`chamberId`) is stored inside the fishing rod's `minecraft:custom_data` component (`orbital_stasis_chamber_id`).
+- If you are dual-wielding two fishing rods, OrbitalStasis tracks the exact hand that cast the bobber and tags only that rod.
+
+Once bound, your link remains intact across:
+- **Dimension travel** (Overworld ↔ Nether ↔ End ↔ custom dimensions)
+- **Chunk unloads** (walk away anywhere; the chamber chunk does not need to stay loaded)
+- **Item storage & transfers** (chests, barrels, hoppers, shulker boxes, bundles, ender chests, item frames, dropped-and-picked-up items)
+- **Server restarts** (bindings are saved to world data)
+
+### 3. Trigger a Wireless Recall
+Right-click (`use`) the bound fishing rod anywhere, in any dimension:
+- The `chamberId` is consumed from both the rod and the server registry.
+- The vanilla fishing rod retrieve sound plays at your position.
+- The chamber's chunk in its target dimension is ticketed to entity-ticking (`level 31`) for **10 server ticks**.
+- Once entity-ticking, the pressure plate unpowers, the adjacent trapdoor closes, and the suspended ender pearl collides and teleports you back to the chamber.
+
+### Edge-Case Behavior
+
+| Scenario | Behavior |
+| :--- | :--- |
+| **Stale, duplicated, or broken-chamber rod** | Right-clicking strips the invalid tag from the rod and casts a normal bobber. |
+| **Bound pressure plate broken, mined, exploded, piston-pushed, or detached** | All chamber bindings at that `BlockPos` are immediately removed from the registry. |
+| **Dropped bound rod destroyed** (lava, fire, cactus, explosion, void, 5-minute despawn) | The chamber binding is removed and the pressure plate unlocks immediately (or upon next chunk load if the chamber's chunk is currently unloaded). |
+| **Shulker box / bundle containing a bound rod** | Picking up, storing, or breaking open (explosion/lava spilling items) preserves links; destroying the container intact (void or 5-minute despawn) unbinds all contained rods. |
+| **Dropped rod picked up** (by a player, hopper, hopper minecart, allay, villager, fox, dolphin, or piglin) | Preserves the binding cleanly without unbinding the chamber. |
+| **Multiple rods bound to the same pressure plate** | Plate remains locked until **all** bound rods for that `BlockPos` are consumed or destroyed. |
+
+---
+
+## Technical Architecture
+
+### 1. Zero-Entity Pressure Plate Locking
+- [`BasePressurePlateBlockMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/BasePressurePlateBlockMixin.java) & [`PressurePlateAccess`](src/main/java/com/zestiex/orbitalstasis/bridge/PressurePlateAccess.java):
+  - Injects into `BasePressurePlateBlock#entityInside` at `@At("HEAD")`: when a `FishingHook` intersects `TOUCH_AABB.move(pos)` on a `ServerLevel`, [`ChamberManager#tryBindBobberToPlate`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) tags the casting rod, records the chamber, forces signal `15`, updates neighbors, discards the bobber, and cancels vanilla `entityInside`.
+  - Injects into `BasePressurePlateBlock#tick` and `#checkPressed` at `@At("HEAD")`: while [`ChamberManager#isPlateLocked`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) is `true`, ensures signal `15` and cancels unpowering without scheduling idle block ticks.
+- [`WeightedPressurePlateBlockMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/WeightedPressurePlateBlockMixin.java):
+  - Injects into `WeightedPressurePlateBlock#getSignalStrength` at `@At("HEAD")` to return `15` while the plate is locked.
+- [`FishingHookMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/FishingHookMixin.java) & [`FishingHookHandTracker`](src/main/java/com/zestiex/orbitalstasis/bridge/FishingHookHandTracker.java):
+  - Stores the `InteractionHand` that spawned each `FishingHook`.
+
+### 2. On-Demand Chunk Ticketing & Recall Sequence
+- [`FishingRodItemMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/FishingRodItemMixin.java):
+  - At `@At("HEAD")` of `FishingRodItem#use`: inspects `DataComponents.CUSTOM_DATA` via [`RodTagHelper`](src/main/java/com/zestiex/orbitalstasis/util/RodTagHelper.java). If a valid active chamber exists, removes the tag and registry entry, plays `SoundEvents.FISHING_BOBBER_RETRIEVE` and emits `GameEvent.ITEM_INTERACT_FINISH`, triggers recall, and returns `InteractionResult.SUCCESS`. Stale tags are cleared and fall through to vanilla casting.
+  - At `@At("RETURN")` of `FishingRodItem#use`: records the casting hand on `player.fishing`.
+- [`ChamberManager`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java):
+  - Uses a non-persistent `TicketType`:
+    ```java
+    new TicketType(
+        TicketType.NO_TIMEOUT,
+        TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE
+    )
+    ```
+    so `persist() == false` and no custom entry is added to `BuiltInRegistries.TICKET_TYPE` (maintaining 100% vanilla client registry compatibility).
+  - Calls `targetLevel.resetEmptyTime()` and adds `STASIS_TICKET_TYPE` with `RECALL_TICKET_RADIUS = 2` (`ChunkLevel.byStatus(FullChunkStatus.FULL) - 2 == 31`, entity-ticking level) for `RECALL_TICKET_DURATION_TICKS = 10` ticks.
+  - If the plate is already entity-ticking, releases it immediately; otherwise queues `pendingPlateReleases` until the chunk reaches entity-ticking status so the pearl and trapdoor tick together cleanly.
+  - Decrements active ticket timers on `ServerTickEvents.END_SERVER_TICK` and calls `removeTicketWithRadius` after 10 ticks.
+
+### 3. World Persistence & Data Format
+- [`StasisSavedData`](src/main/java/com/zestiex/orbitalstasis/data/StasisSavedData.java):
+  - Extends Minecraft 26.3's `SavedData` (`SavedDataType` id `orbital_stasis:chambers`) attached to the Overworld's `SavedDataStorage` (`server.overworld().getDataStorage().computeIfAbsent(TYPE)`).
+  - Serializes via Mojang `Codec`:
+    - `chambers`: `Map<UUID, ChamberData>` where [`ChamberData`](src/main/java/com/zestiex/orbitalstasis/data/ChamberData.java) stores `dimension` (`ResourceKey<Level>`), `plate_pos` (`BlockPos`), and `owner_uuid` (`UUID`).
+    - `pending_unlocks`: `List<PlateKey>` (`dimension` + `pos`) for plates whose rods were destroyed while unloaded.
+  - Maintains an in-memory `Map<PlateKey, Set<UUID>>` reverse index for `O(1)` plate lock lookups.
+- [`RodTagHelper`](src/main/java/com/zestiex/orbitalstasis/util/RodTagHelper.java):
+  - Reads/writes `"orbital_stasis_chamber_id"` inside `DataComponents.CUSTOM_DATA` via `CustomData.update(...)`, automatically removing the component if empty while preserving any unrelated custom data tags.
+
+### 4. Orphan Prevention
+- [`ServerLevelMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/ServerLevelMixin.java):
+  - Injects into `ServerLevel#updatePOIOnBlockStateChange` (invoked by `Level#setBlock` on every server-side block state change) and removes all bindings at `pos` whenever a `BasePressurePlateBlock` is replaced by a different block (ignoring property updates such as `POWERED`/`POWER`).
+- [`EntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/EntityMixin.java), [`ItemEntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/ItemEntityMixin.java), [`LivingEntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/LivingEntityMixin.java), & [`ItemEntityRemovalTracker`](src/main/java/com/zestiex/orbitalstasis/bridge/ItemEntityRemovalTracker.java):
+  - Injects into `Entity#remove(Entity.RemovalReason)` at `@At("HEAD")` for `ItemEntity` instances where `reason.shouldDestroy()` is `true` (excluding chunk unloads and dimension transitions).
+  - Distinguishes destruction/despawn from pickups by checking both `stack.isEmpty()` (player/hopper/merge) and `LivingEntity#take` via `ItemEntityRemovalTracker` (mobs such as allays, villagers, foxes, dolphins, and piglins that discard the `ItemEntity` without emptying its stack).
+  - Recursively scans `DataComponents.CONTAINER` and `DataComponents.BUNDLE_CONTENTS` (up to depth 8) for bound rods when containers are destroyed intact (void/despawn).
+  - Unlocks loaded plates immediately or records a `pending_unlock` applied on `ServerChunkEvents.CHUNK_LOAD` without force-loading unloaded chunks.
+
+### Thread Safety & Performance
+- All mutations to `StasisSavedData` and `ServerChunkCache` tickets execute strictly on the main server thread.
+- Zero per-tick global iteration over world entities or loaded blocks; `ServerTickEvents.END_SERVER_TICK` performs an `O(1)` empty check when no recalls are active.
+
+---
+
+## Project Layout
+
+```text
+.
+├── .github/workflows/build.yml
+├── build.gradle
+├── gradle.properties
+├── settings.gradle
+├── src/
+│   ├── main/
+│   │   ├── java/com/zestiex/orbitalstasis/
+│   │   │   ├── OrbitalStasisMod.java
+│   │   │   ├── bridge/
+│   │   │   │   ├── FishingHookHandTracker.java
+│   │   │   │   ├── ItemEntityRemovalTracker.java
+│   │   │   │   └── PressurePlateAccess.java
+│   │   │   ├── core/
+│   │   │   │   └── ChamberManager.java
+│   │   │   ├── data/
+│   │   │   │   ├── ChamberData.java
+│   │   │   │   ├── PlateKey.java
+│   │   │   │   └── StasisSavedData.java
+│   │   │   ├── mixin/
+│   │   │   │   ├── BasePressurePlateBlockMixin.java
+│   │   │   │   ├── EntityMixin.java
+│   │   │   │   ├── FishingHookMixin.java
+│   │   │   │   ├── FishingRodItemMixin.java
+│   │   │   │   ├── ItemEntityMixin.java
+│   │   │   │   ├── LivingEntityMixin.java
+│   │   │   │   ├── ServerLevelMixin.java
+│   │   │   │   └── WeightedPressurePlateBlockMixin.java
+│   │   │   └── util/
+│   │   │       └── RodTagHelper.java
+│   │   └── resources/
+│   │       ├── fabric.mod.json
+│   │       └── orbital_stasis.mixins.json
+│   └── test/
+│       └── java/com/zestiex/orbitalstasis/
+│           ├── ChamberTicketConfigTest.java
+│           ├── RodTagHelperTest.java
+│           └── StasisSavedDataTest.java
+└── LICENSE
+```
+
+---
 
 ## Building & Testing
 
 ```bash
+# Compile against the 26.3 server jar, run JUnit 5 tests, and build the mod JAR
 ./gradlew build
+
+# Run unit tests only
+./gradlew test
+
+# Launch a local Fabric 26.3 dedicated server for manual testing
+./gradlew runServer
 ```
 
-The server mod jar is output to `build/libs/orbital_stasis-0.1.0.jar`.
+The built mod JAR is output to `build/libs/orbital_stasis-0.1.0.jar`.
+
+### Test Suites
+- [`StasisSavedDataTest`](src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java): `Codec` / `NbtOps` serialization round-trips across Overworld/Nether/End, multi-rod plate lock reference counting, `removeAllAtPlate`, and chunk-scoped `pending_unlocks`.
+- [`RodTagHelperTest`](src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java): NBT tag read/write/clear lifecycle, malformed UUID handling, and `CustomData` preservation of unrelated keys.
+- [`ChamberTicketConfigTest`](src/test/java/com/zestiex/orbitalstasis/ChamberTicketConfigTest.java): Verifies `RECALL_TICKET_RADIUS == 2` resolves to chunk level `31` (`ChunkLevel.isEntityTicking(31)`), `RECALL_TICKET_DURATION_TICKS == 10`, and `STASIS_TICKET_TYPE` flags (`doesLoad`, `doesSimulate`, `shouldKeepDimensionActive`, non-persistent).
+
+---
 
 ## License
 

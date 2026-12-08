@@ -128,7 +128,9 @@ Right-click (`use`) the bound fishing rod anywhere, in any dimension:
 
 ```text
 .
-├── .github/workflows/build.yml
+├── .github/workflows/
+│   ├── build.yml
+│   └── release.yml
 ├── build.gradle
 ├── gradle.properties
 ├── settings.gradle
@@ -189,6 +191,17 @@ The built mod JAR is output to `build/libs/orbital_stasis-0.1.0.jar`.
 - [`StasisSavedDataTest`](src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java): `Codec` / `NbtOps` serialization round-trips across Overworld/Nether/End, multi-rod plate lock reference counting, `removeAllAtPlate`, and chunk-scoped `pending_unlocks`.
 - [`RodTagHelperTest`](src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java): NBT tag read/write/clear lifecycle, malformed UUID handling, and `CustomData` preservation of unrelated keys.
 - [`ChamberTicketConfigTest`](src/test/java/com/zestiex/orbitalstasis/ChamberTicketConfigTest.java): Verifies `RECALL_TICKET_RADIUS == 2` resolves to chunk level `31` (`ChunkLevel.isEntityTicking(31)`), `RECALL_TICKET_DURATION_TICKS == 10`, and `STASIS_TICKET_TYPE` flags (`doesLoad`, `doesSimulate`, `shouldKeepDimensionActive`, non-persistent).
+
+### Creating a Release
+
+The [Release workflow](.github/workflows/release.yml) automatically compiles, tests, and publishes a GitHub Release with attached mod JARs using either trigger:
+
+- **Push a version tag** (e.g., matching `version` in `gradle.properties`):
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+- **Manual dispatch**: Go to **Actions → Release → Run workflow** on GitHub (optionally overriding the tag or marking as a prerelease; defaults to `v<version>` from `gradle.properties`).
 
 ---
 

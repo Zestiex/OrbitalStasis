@@ -2,7 +2,7 @@
 	"required": true,
 	"package": "com.zestiex.orbitalstasis.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"server": [
+	"mixins": [
 		"BasePressurePlateBlockMixin",
 		"WeightedPressurePlateBlockMixin",
 		"FishingRodItemMixin",

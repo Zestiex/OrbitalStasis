@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${version}",
+	"name": "${mod_name}",
+	"description": "Strictly server-side Fabric mod enabling reliable wireless fishing-rod ender pearl stasis chambers across dimensions, chunk unloads, storage, and restarts for Minecraft 26.3.",
+	"authors": [
+		"Zestiex"
+	],
+	"contact": {
+		"sources": "https://github.com/Zestiex/OrbitalStasis"
+	},
+	"license": "MIT",
+	"environment": "server",
+	"entrypoints": {
+		"server": [
+			"com.zestiex.orbitalstasis.OrbitalStasisMod"
+		]
+	},
+	"mixins": [
+		"${mod_id}.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

@@ -1,99 +1,30 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
-	id 'maven-publish'
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
 }
 
-version = project.version
-group = project.group
-
-repositories {
-	// Add repositories to retrieve artifacts from in here.
-	// You should only use this when depending on other mods because
-	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
-	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
-	// for more information about repositories.
+tasks.register('collectMc26_3Jars', Copy) {
+	dependsOn ':mc26_3:jar', ':mc26_3:sourcesJar'
+	from(project(':mc26_3').tasks.named('jar'))
+	from(project(':mc26_3').tasks.named('sourcesJar'))
+	into(layout.buildDirectory.dir('libs'))
 }
 
-loom {
-	serverOnlyMinecraftJar()
-
-	mods {
-		"${project.mod_id}" {
-			sourceSet sourceSets.main
-		}
-	}
+tasks.register('collectMc1_21_11Jars', Copy) {
+	dependsOn ':mc1_21_11:remapJar', ':mc1_21_11:remapSourcesJar'
+	from(project(':mc1_21_11').tasks.named('remapJar'))
+	from(project(':mc1_21_11').tasks.named('remapSourcesJar'))
+	into(layout.buildDirectory.dir('libs'))
 }
 
-dependencies {
-	// To change the versions see the gradle.properties file
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-
-	// Fabric API. This is technically optional, but you probably want it anyway.
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
-	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+tasks.register('collectJars') {
+	dependsOn 'collectMc26_3Jars', 'collectMc1_21_11Jars'
 }
 
-test {
-	useJUnitPlatform()
+tasks.register('clean', Delete) {
+	delete(layout.buildDirectory)
 }
 
-processResources {
-	def props = [
-			version       : project.version,
-			mod_id        : project.mod_id,
-			mod_name      : project.mod_name,
-			loader_version: project.loader_version
-	]
-	inputs.properties(props)
-
-	filesMatching("fabric.mod.json") {
-		expand(props)
-	}
-}
-
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
-}
-
-java {
-	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-	// if it is present.
-	// If you remove this line, sources will not be generated.
-	withSourcesJar()
-
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(25)
-	}
-
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
-}
-
-jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
-
-	from("LICENSE") {
-		rename { "${it}_${projectName}" }
-	}
-}
-
-// configure the maven publication
-publishing {
-	publications {
-		create("mavenJava", MavenPublication) {
-			from components.java
-		}
-	}
-
-	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
-	repositories {
-		// Add repositories to publish to here.
-		// Notice: This block does NOT have the same function as the block in the top level.
-		// The repositories here will be used for publishing your artifact, not for
-		// retrieving dependencies.
-	}
+tasks.register('build') {
+	dependsOn ':mc26_3:build', ':mc1_21_11:build', 'collectJars'
 }

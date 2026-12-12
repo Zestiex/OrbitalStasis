@@ -7,9 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (defaults to v<version> from gradle.properties)'
+        description: 'Release tag (defaults to v<version>, or v<version>+mc<mc> when targeting a single MC version)'
         required: false
         type: string
+      target:
+        description: 'Minecraft target to build and release'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - '26.3'
+          - '1.21.11'
       prerelease:
         description: 'Mark as a prerelease'
         required: false
@@ -27,6 +36,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
       - name: Setup Java 25
         uses: actions/setup-java@v5
         with:
@@ -36,68 +51,137 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build and test
-        run: |
-          chmod +x gradlew
-          ./gradlew build
-
-      - name: Publish GitHub Release
+      - name: Determine release target and build
+        id: meta
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
-          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
+          chmod +x gradlew
 
           get_prop() {
             grep -E "^$1=" gradle.properties | head -n1 | cut -d'=' -f2- | tr -d '\r'
           }
 
           MOD_VERSION="$(get_prop version)"
-          MC_VERSION="$(get_prop minecraft_version)"
           LOADER_VERSION="$(get_prop loader_version)"
-          FABRIC_API_VERSION="$(get_prop fabric_api_version)"
+          MC_26_3="$(get_prop mc_26_3_version)"
+          FAPI_26_3="$(get_prop fabric_api_26_3_version)"
+          MC_1_21_11="$(get_prop mc_1_21_11_version)"
+          FAPI_1_21_11="$(get_prop fabric_api_1_21_11_version)"
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            TAG="${INPUT_TAG:-v${MOD_VERSION}}"
+            TARGET="${INPUT_TARGET:-all}"
+            if [[ -n "${INPUT_TAG:-}" ]]; then
+              TAG="${INPUT_TAG}"
+            elif [[ "$TARGET" == "all" ]]; then
+              TAG="v${MOD_VERSION}"
+            else
+              TAG="v${MOD_VERSION}+mc${TARGET}"
+            fi
           else
             TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" == *"+mc26.3" ]]; then
+              TARGET="26.3"
+            elif [[ "$TAG" == *"+mc1.21.11" ]]; then
+              TARGET="1.21.11"
+            else
+              TARGET="all"
+            fi
           fi
 
           if [[ ! "$TAG" =~ ^v[0-9] ]]; then
-            echo "Invalid release tag '$TAG': expected tag starting with 'v' followed by a version number (e.g. v0.1.0)." >&2
+            echo "Invalid release tag '$TAG': expected tag starting with 'v' followed by a version number (e.g. v0.1.2 or v0.1.2+mc1.21.11)." >&2
             exit 1
           fi
 
+          case "$TARGET" in
+            26.3)
+              ./gradlew :mc26_3:build collectMc26_3Jars
+              ;;
+            1.21.11)
+              ./gradlew :mc1_21_11:build collectMc1_21_11Jars
+              ;;
+            all)
+              ./gradlew build
+              ;;
+            *)
+              echo "Unsupported target '$TARGET'" >&2
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "tag=$TAG"
+            echo "target=$TARGET"
+            echo "mod_version=$MOD_VERSION"
+            echo "loader_version=$LOADER_VERSION"
+            echo "mc_26_3=$MC_26_3"
+            echo "fapi_26_3=$FAPI_26_3"
+            echo "mc_1_21_11=$MC_1_21_11"
+            echo "fapi_1_21_11=$FAPI_1_21_11"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET: ${{ steps.meta.outputs.target }}
+          MOD_VERSION: ${{ steps.meta.outputs.mod_version }}
+          LOADER_VERSION: ${{ steps.meta.outputs.loader_version }}
+          MC_26_3: ${{ steps.meta.outputs.mc_26_3 }}
+          FAPI_26_3: ${{ steps.meta.outputs.fapi_26_3 }}
+          MC_1_21_11: ${{ steps.meta.outputs.mc_1_21_11 }}
+          FAPI_1_21_11: ${{ steps.meta.outputs.fapi_1_21_11 }}
+        run: |
+          set -euo pipefail
+
           shopt -s nullglob
-          JARS=(build/libs/*.jar)
+          if [[ "$TARGET" == "26.3" ]]; then
+            JARS=(build/libs/*+mc26.3*.jar)
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_26_3})"
+            COMPAT_ROWS="| **Minecraft ${MC_26_3}** | \`25\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_26_3}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_26_3}.jar\` |"
+          elif [[ "$TARGET" == "1.21.11" ]]; then
+            JARS=(build/libs/*+mc1.21.11*.jar)
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_1_21_11})"
+            COMPAT_ROWS="| **Minecraft ${MC_1_21_11}** | \`21\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_1_21_11}.jar\` |"
+          else
+            JARS=(build/libs/*.jar)
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_26_3} & ${MC_1_21_11})"
+            COMPAT_ROWS="$(printf '%s\n%s' \
+              "| **Minecraft ${MC_26_3}** | \`25\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_26_3}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_26_3}.jar\` |" \
+              "| **Minecraft ${MC_1_21_11}** | \`21\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_1_21_11}.jar\` |"
+            )"
+          fi
           shopt -u nullglob
+
           if [[ ${#JARS[@]} -eq 0 ]]; then
-            echo "No JAR files found in build/libs/" >&2
+            echo "No JAR files found in build/libs/ for target '$TARGET'" >&2
             exit 1
           fi
 
           NOTES="$(printf '%s\n' \
             "## OrbitalStasis ${TAG}" \
             "" \
-            "Strictly server-side Fabric mod for **Minecraft ${MC_VERSION}** enabling wireless fishing-rod ender pearl stasis chambers across dimensions, chunk unloads, item storage, and server restarts — with zero client-side installation required." \
+            "Strictly server-side Fabric mod enabling wireless fishing-rod and goat-horn ender pearl stasis chambers across dimensions, chunk unloads, item storage, and server restarts — with zero client-side installation required in multiplayer." \
             "" \
-            "### Compatibility" \
-            "- **Minecraft:** \`${MC_VERSION}\`" \
-            "- **Java:** \`25\`" \
-            "- **Fabric Loader:** \`>= ${LOADER_VERSION}\`" \
-            "- **Fabric API:** \`${FABRIC_API_VERSION}\`" \
-            "- **Clients:** 100% vanilla-compatible (server-only)" \
+            "### Compatibility & Downloads" \
+            "| Target | Java | Fabric Loader | Fabric API | Mod JAR |" \
+            "| :--- | :--- | :--- | :--- | :--- |" \
+            "$COMPAT_ROWS" \
             "" \
             "### Installation" \
-            "Drop \`orbital_stasis-${MOD_VERSION}.jar\` alongside **Fabric API** (\`${FABRIC_API_VERSION}\`) into your dedicated server's \`mods/\` folder." \
+            "Pick the JAR matching your Minecraft version and drop it alongside the corresponding **Fabric API** into your server's (or singleplayer client's) \`mods/\` directory. Unmodded vanilla clients can connect to servers running OrbitalStasis." \
             "" \
             "---" \
           )"
 
           GH_ARGS=(
-            --title "OrbitalStasis ${TAG} (Minecraft ${MC_VERSION})"
+            --title "$TITLE"
             --notes "$NOTES"
             --generate-notes
           )

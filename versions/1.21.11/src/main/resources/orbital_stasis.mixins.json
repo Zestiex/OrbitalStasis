@@ -1,0 +1,22 @@
+{
+	"required": true,
+	"package": "com.zestiex.orbitalstasis.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"BasePressurePlateBlockMixin",
+		"WeightedPressurePlateBlockMixin",
+		"FishingRodItemMixin",
+		"FishingHookMixin",
+		"InstrumentItemMixin",
+		"ServerLevelMixin",
+		"EntityMixin",
+		"ItemEntityMixin",
+		"LivingEntityMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

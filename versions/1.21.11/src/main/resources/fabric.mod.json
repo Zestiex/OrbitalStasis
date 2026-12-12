@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${version}",
+	"name": "${mod_name}",
+	"description": "Server-side Fabric mod enabling reliable wireless stasis chambers (fishing rods and goat horns) across dimensions, chunk unloads, storage, and restarts for Minecraft 1.21.11 (works in both Singleplayer and Dedicated Servers; zero client mod required in multiplayer).",
+	"authors": [
+		"Zestiex"
+	],
+	"contact": {
+		"sources": "https://github.com/Zestiex/OrbitalStasis"
+	},
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.zestiex.orbitalstasis.OrbitalStasisMod"
+		]
+	},
+	"mixins": [
+		"${mod_id}.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

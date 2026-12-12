@@ -15,3 +15,7 @@ plugins {
 
 // Should match your mod_id in gradle.properties
 rootProject.name = 'orbital_stasis'
+
+include 'mc26_3', 'mc1_21_11'
+project(':mc26_3').projectDir = file('versions/26.3')
+project(':mc1_21_11').projectDir = file('versions/1.21.11')

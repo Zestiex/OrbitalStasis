@@ -1,0 +1,90 @@
+plugins {
+	id 'net.fabricmc.fabric-loom'
+	id 'maven-publish'
+}
+
+def baseModVersion = providers.gradleProperty('version').get()
+def mcVersion = providers.gradleProperty('mc_26_3_version').get()
+def modId = providers.gradleProperty('mod_id').get()
+def modName = providers.gradleProperty('mod_name').get()
+def loaderVersion = providers.gradleProperty('loader_version').get()
+def fabricApiVersion = providers.gradleProperty('fabric_api_26_3_version').get()
+
+version = "${baseModVersion}+mc${mcVersion}"
+group = providers.gradleProperty('group').get()
+
+base {
+	archivesName = modId
+}
+
+loom {
+	serverOnlyMinecraftJar()
+
+	mods {
+		"${modId}" {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mcVersion}"
+	implementation "net.fabricmc:fabric-loader:${loaderVersion}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+	useJUnitPlatform()
+}
+
+processResources {
+	def props = [
+			version       : project.version,
+			mod_id        : modId,
+			mod_name      : modName,
+			loader_version: loaderVersion
+	]
+	inputs.properties(props)
+
+	filesMatching("fabric.mod.json") {
+		expand(props)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	def archiveBase = modId
+	inputs.property "archiveBase", archiveBase
+
+	from(rootProject.file("LICENSE")) {
+		rename { "${it}_${archiveBase}" }
+	}
+}
+
+publishing {
+	publications {
+		create("mavenJava", MavenPublication) {
+			from components.java
+		}
+	}
+
+	repositories {
+	}
+}

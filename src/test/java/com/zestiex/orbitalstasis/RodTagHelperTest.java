@@ -1,8 +1,14 @@
 package com.zestiex.orbitalstasis;
 
+import com.zestiex.orbitalstasis.core.ChamberManager;
 import com.zestiex.orbitalstasis.util.RodTagHelper;
+import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -13,6 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RodTagHelperTest {
+	@BeforeAll
+	static void bootstrapMinecraft() {
+		SharedConstants.tryDetectVersion();
+		Bootstrap.bootStrap();
+	}
+
 	@Test
 	void writesReadsAndRemovesChamberUuidWhilePreservingOtherTags() {
 		CompoundTag tag = new CompoundTag();
@@ -62,5 +74,23 @@ class RodTagHelperTest {
 				.update(tag -> RodTagHelper.writeChamberIdToTag(tag, chamberId))
 				.update(RodTagHelper::removeChamberIdFromTag);
 		assertTrue(emptyWhenAlone.isEmpty());
+	}
+
+	@Test
+	void recognizesFishingRodAndGoatHornAsBindableItems() {
+		assertTrue(RodTagHelper.isBindableItem(Items.FISHING_ROD));
+		assertTrue(RodTagHelper.isBindableItem(Items.GOAT_HORN));
+		assertFalse(RodTagHelper.isBindableItem(Items.STICK));
+		assertFalse(RodTagHelper.isBindableItem(Items.AIR));
+		assertFalse(RodTagHelper.isBindableItem((Item) null));
+	}
+
+	@Test
+	void checksUnboundGoatHornEligibility() {
+		assertTrue(ChamberManager.isUnboundGoatHorn(Items.GOAT_HORN, 1, false));
+		assertFalse(ChamberManager.isUnboundGoatHorn(Items.GOAT_HORN, 1, true));
+		assertFalse(ChamberManager.isUnboundGoatHorn(Items.GOAT_HORN, 2, false));
+		assertFalse(ChamberManager.isUnboundGoatHorn(Items.GOAT_HORN, 0, false));
+		assertFalse(ChamberManager.isUnboundGoatHorn(Items.FISHING_ROD, 1, false));
 	}
 }

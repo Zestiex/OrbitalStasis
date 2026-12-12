@@ -18,7 +18,10 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -70,6 +73,8 @@ public final class ChamberManager {
 			TicketType.NO_TIMEOUT,
 			TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE
 	);
+
+	private static final UUID NIL_UUID = new UUID(0L, 0L);
 
 	private static final Map<ChunkTicketKey, ActiveRecallTicket> ACTIVE_TICKETS = new HashMap<>();
 
@@ -136,6 +141,52 @@ public final class ChamberManager {
 				BIND_CLICK_PITCH
 		);
 		hook.discard();
+		return true;
+	}
+
+	public static boolean isUnboundGoatHorn(@Nullable Item item, int count, boolean hasChamberId) {
+		return item == Items.GOAT_HORN && count == 1 && !hasChamberId;
+	}
+
+	public static boolean isUnboundGoatHorn(ItemStack stack) {
+		return !stack.isEmpty()
+				&& isUnboundGoatHorn(stack.getItem(), stack.getCount(), RodTagHelper.hasChamberId(stack));
+	}
+
+	public static boolean tryBindGoatHornToPlate(
+			ServerLevel level,
+			BlockPos pos,
+			BlockState state,
+			BasePressurePlateBlock plate,
+			ItemEntity itemEntity
+	) {
+		if (itemEntity.isRemoved() || !isUnboundGoatHorn(itemEntity.getItem())) {
+			return false;
+		}
+
+		UUID chamberId = UUID.randomUUID();
+		BlockPos immutablePos = pos.immutable();
+		Entity owner = itemEntity.getOwner();
+		UUID ownerUuid = owner != null ? owner.getUUID() : NIL_UUID;
+
+		ItemStack boundStack = itemEntity.getItem().copy();
+		RodTagHelper.setChamberId(boundStack, chamberId);
+		itemEntity.setItem(boundStack);
+
+		ChamberData data = new ChamberData(level.dimension(), immutablePos, ownerUuid);
+		StasisSavedData.get(level.getServer()).putChamber(chamberId, data);
+
+		forcePlatePowered(level, immutablePos, state, plate);
+		level.playSound(
+				null,
+				itemEntity.getX(),
+				itemEntity.getY(),
+				itemEntity.getZ(),
+				SoundEvents.LEVER_CLICK,
+				SoundSource.BLOCKS,
+				1.0F,
+				BIND_CLICK_PITCH
+		);
 		return true;
 	}
 

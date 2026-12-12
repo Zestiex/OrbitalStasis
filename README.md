@@ -25,12 +25,12 @@ A **server-side** Fabric mod for **Minecraft 26.3** (Java 25) that makes wireles
 
 ### Dedicated Server
 1. Install **Fabric Loader** (`>= 0.20.1`) for Minecraft **26.3** with **Java 25**.
-2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.1.jar` into your server's `mods/` directory.
+2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.2.jar` into your server's `mods/` directory.
 3. Start the server normally. Unmodded vanilla clients can connect and use stasis chambers immediately.
 
 ### Singleplayer / Open to LAN
 1. Install **Fabric Loader** (`>= 0.20.1`) for Minecraft **26.3** on your client.
-2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.1.jar` into your `.minecraft/mods/` directory.
+2. Place **Fabric API** (`0.169.0+26.3`) and `orbital_stasis-0.1.2.jar` into your `.minecraft/mods/` directory.
 3. Launch Minecraft and load any Singleplayer world (LAN guests still need zero mods).
 
 ---
@@ -42,11 +42,11 @@ Build any standard ender pearl stasis chamber:
 - Water column (e.g., soul sand bubble column) holding a thrown ender pearl.
 - A trapdoor positioned to collide with the pearl when closed, held open by a redstone signal from any pressure plate (`PressurePlateBlock` or `WeightedPressurePlateBlock` — wood, stone, polished blackstone, gold, or iron).
 
-### 2. Bind a Fishing Rod
-Cast an unbound fishing rod so its bobber lands on the pressure plate:
-- Once the bobber rests on the pressure plate for **~1.25 seconds (25 ticks)**, a crisp click sound (`SoundEvents.LEVER_CLICK`) plays, the bobber disappears cleanly, and the rod connects. (Reeling in before 1.25 seconds cancels binding.)
+### 2. Bind a Fishing Rod or Goat Horn
+Cast an unbound fishing rod so its bobber lands on the pressure plate, **or** throw (`Q`) an unbound Goat Horn onto the pressure plate:
+- Once the bobber or dropped Goat Horn rests on the pressure plate for **~1.25 seconds (25 ticks)**, a crisp click sound (`SoundEvents.LEVER_CLICK`) plays and the item connects. (Fishing bobbers disappear cleanly; bound Goat Horns stay on the plate for you to pick up.) Reeling in or picking up the item before 1.25 seconds cancels binding.
 - The pressure plate remains locked in its full powered state (`POWERED = true` or `POWER = 15`), keeping the trapdoor open without spawning any armor stands or marker entities.
-- A unique `UUID` (`chamberId`) is stored inside the fishing rod's `minecraft:custom_data` component (`orbital_stasis_chamber_id`).
+- A unique `UUID` (`chamberId`) is stored inside the item's `minecraft:custom_data` component (`orbital_stasis_chamber_id`).
 - If you are dual-wielding two fishing rods, OrbitalStasis tracks the exact hand that cast the bobber and tags only that rod.
 
 Once bound, your link remains intact across:
@@ -56,9 +56,9 @@ Once bound, your link remains intact across:
 - **Server restarts** (bindings are saved to world data)
 
 ### 3. Trigger a Wireless Recall
-Right-click (`use`) the bound fishing rod anywhere, in any dimension:
-- The `chamberId` is consumed from both the rod and the server registry.
-- The vanilla fishing rod retrieve sound plays at your position.
+Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimension:
+- The `chamberId` is consumed from both the item and the server registry.
+- A bound fishing rod plays the vanilla fishing rod retrieve sound at your position; a bound Goat Horn plays its normal default horn sound and cooldown.
 - The chamber's chunk in its target dimension is ticketed to entity-ticking (`level 31`) for **10 server ticks**.
 - Once entity-ticking, the pressure plate unpowers, the adjacent trapdoor closes, and the suspended ender pearl collides and teleports you back to the chamber.
 
@@ -85,11 +85,15 @@ Right-click (`use`) the bound fishing rod anywhere, in any dimension:
   - Injects into `WeightedPressurePlateBlock#getSignalStrength` at `@At("HEAD")` to return `15` while the plate is locked.
 - [`FishingHookMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/FishingHookMixin.java) & [`FishingHookHandTracker`](src/main/java/com/zestiex/orbitalstasis/bridge/FishingHookHandTracker.java):
   - Stores the `InteractionHand` that spawned each `FishingHook` and runs a 25-tick (`1.25s`) settle timer across `FishingHook#tick()`, invoking [`ChamberManager#tryBindBobberToPlate`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) to tag the rod, lock the plate, play `SoundEvents.LEVER_CLICK` (pitch `1.4F`), and discard the bobber.
+- [`ItemEntityMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/ItemEntityMixin.java):
+  - Also runs a 25-tick (`1.25s`) settle timer across `ItemEntity#tick()` for dropped unbound Goat Horns intersecting a pressure plate's `TOUCH_AABB`, invoking [`ChamberManager#tryBindGoatHornToPlate`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) to tag the horn, lock the plate, and play `SoundEvents.LEVER_CLICK` (pitch `1.4F`).
 
 ### 2. On-Demand Chunk Ticketing & Recall Sequence
 - [`FishingRodItemMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/FishingRodItemMixin.java):
   - At `@At("HEAD")` of `FishingRodItem#use`: inspects `DataComponents.CUSTOM_DATA` via [`RodTagHelper`](src/main/java/com/zestiex/orbitalstasis/util/RodTagHelper.java). If a valid active chamber exists, removes the tag and registry entry, plays `SoundEvents.FISHING_BOBBER_RETRIEVE` and emits `GameEvent.ITEM_INTERACT_FINISH`, triggers recall, and returns `InteractionResult.SUCCESS`. Stale tags are cleared and fall through to vanilla casting.
   - At `@At("RETURN")` of `FishingRodItem#use`: records the casting hand on `player.fishing`.
+- [`InstrumentItemMixin`](src/main/java/com/zestiex/orbitalstasis/mixin/InstrumentItemMixin.java):
+  - At `@At("HEAD")` of `InstrumentItem#use`: inspects `DataComponents.CUSTOM_DATA` on Goat Horns via [`RodTagHelper`](src/main/java/com/zestiex/orbitalstasis/util/RodTagHelper.java), consumes any active chamber and triggers recall while letting vanilla `InstrumentItem#use` play the default horn sound and cooldown.
 - [`ChamberManager`](src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java):
   - Uses a non-persistent `TicketType`:
     ```java
@@ -157,6 +161,7 @@ Right-click (`use`) the bound fishing rod anywhere, in any dimension:
 │   │   │   │   ├── EntityMixin.java
 │   │   │   │   ├── FishingHookMixin.java
 │   │   │   │   ├── FishingRodItemMixin.java
+│   │   │   │   ├── InstrumentItemMixin.java
 │   │   │   │   ├── ItemEntityMixin.java
 │   │   │   │   ├── LivingEntityMixin.java
 │   │   │   │   ├── ServerLevelMixin.java
@@ -191,14 +196,14 @@ Right-click (`use`) the bound fishing rod anywhere, in any dimension:
 ./gradlew runServer
 ```
 
-The built mod JAR is output to `build/libs/orbital_stasis-0.1.1.jar`.
+The built mod JAR is output to `build/libs/orbital_stasis-0.1.2.jar`.
 
 ### Test Suites
 - [`BindDelayTest`](src/test/java/com/zestiex/orbitalstasis/BindDelayTest.java): Verifies the 25-tick (`1.25s`) bobber settle threshold and resets when leaving or switching pressure plates.
 - [`StasisSavedDataTest`](src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java): `Codec` / `NbtOps` serialization round-trips across Overworld/Nether/End, multi-rod plate lock reference counting, `removeAllAtPlate`, and chunk-scoped `pending_unlocks`.
 - [`RodTagHelperTest`](src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java): NBT tag read/write/clear lifecycle, malformed UUID handling, and `CustomData` preservation of unrelated keys.
 - [`ChamberTicketConfigTest`](src/test/java/com/zestiex/orbitalstasis/ChamberTicketConfigTest.java): Verifies `RECALL_TICKET_RADIUS == 2` resolves to chunk level `31` (`ChunkLevel.isEntityTicking(31)`), `RECALL_TICKET_DURATION_TICKS == 10`, and `STASIS_TICKET_TYPE` flags (`doesLoad`, `doesSimulate`, `shouldKeepDimensionActive`, non-persistent).
-- [`ModMetadataTest`](src/test/java/com/zestiex/orbitalstasis/ModMetadataTest.java): Verifies `fabric.mod.json` uses `"environment": "*"` with the `main` entrypoint and `orbital_stasis.mixins.json` registers all 8 mixins under `"mixins"` so both Singleplayer and Dedicated Servers load the mod.
+- [`ModMetadataTest`](src/test/java/com/zestiex/orbitalstasis/ModMetadataTest.java): Verifies `fabric.mod.json` uses `"environment": "*"` with the `main` entrypoint and `orbital_stasis.mixins.json` registers all 9 mixins under `"mixins"` so both Singleplayer and Dedicated Servers load the mod.
 
 ### Creating a Release
 

@@ -2,6 +2,7 @@ package com.zestiex.orbitalstasis.util;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BundleContents;
@@ -14,8 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Reads, writes, and clears the chamber UUID inside a fishing rod's {@link DataComponents#CUSTOM_DATA}
- * without altering vanilla item appearance, lore, or glint.
+ * Reads, writes, and clears the chamber UUID inside a bindable item's (fishing rod or goat horn)
+ * {@link DataComponents#CUSTOM_DATA} without altering vanilla item appearance, lore, or glint.
  */
 public final class RodTagHelper {
 	public static final String CHAMBER_ID_KEY = "orbital_stasis_chamber_id";
@@ -73,9 +74,17 @@ public final class RodTagHelper {
 		CustomData.update(DataComponents.CUSTOM_DATA, stack, RodTagHelper::removeChamberIdFromTag);
 	}
 
+	public static boolean isBindableItem(@Nullable Item item) {
+		return item == Items.FISHING_ROD || item == Items.GOAT_HORN;
+	}
+
+	public static boolean isBindableItem(ItemStack stack) {
+		return !stack.isEmpty() && isBindableItem(stack.getItem());
+	}
+
 	/**
-	 * Collects bound chamber IDs from a fishing rod or any nested container/bundle stack
-	 * (such as a shulker box or bundle destroyed intact in the void or by despawn).
+	 * Collects bound chamber IDs from a bindable item (fishing rod or goat horn) or any nested
+	 * container/bundle stack (such as a shulker box or bundle destroyed intact in the void or by despawn).
 	 */
 	public static void collectChamberIdsRecursive(ItemStack stack, Collection<UUID> out) {
 		collectChamberIdsRecursive(stack, out, 0);
@@ -85,7 +94,7 @@ public final class RodTagHelper {
 		if (stack.isEmpty() || depth > MAX_CONTAINER_DEPTH) {
 			return;
 		}
-		if (stack.is(Items.FISHING_ROD)) {
+		if (isBindableItem(stack)) {
 			UUID chamberId = getChamberId(stack);
 			if (chamberId != null) {
 				out.add(chamberId);

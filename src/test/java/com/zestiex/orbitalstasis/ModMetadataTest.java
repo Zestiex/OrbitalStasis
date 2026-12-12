@@ -39,10 +39,11 @@ class ModMetadataTest {
 
 		JsonArray mixins = root.getAsJsonArray("mixins");
 		assertNotNull(mixins);
-		assertEquals(8, mixins.size());
+		assertEquals(9, mixins.size());
 		assertTrue(containsString(mixins, "BasePressurePlateBlockMixin"));
 		assertTrue(containsString(mixins, "WeightedPressurePlateBlockMixin"));
 		assertTrue(containsString(mixins, "FishingRodItemMixin"));
+		assertTrue(containsString(mixins, "InstrumentItemMixin"));
 	}
 
 	private static JsonObject readJsonResource(String path) throws IOException {

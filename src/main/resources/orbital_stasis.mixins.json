@@ -7,6 +7,7 @@
 		"WeightedPressurePlateBlockMixin",
 		"FishingRodItemMixin",
 		"FishingHookMixin",
+		"InstrumentItemMixin",
 		"ServerLevelMixin",
 		"EntityMixin",
 		"ItemEntityMixin",

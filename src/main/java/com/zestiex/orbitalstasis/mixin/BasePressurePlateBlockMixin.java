@@ -75,6 +75,11 @@ public abstract class BasePressurePlateBlockMixin implements PressurePlateAccess
 		this.checkPressed(null, level, pos, state, this.getSignalForState(state));
 	}
 
+	@Override
+	public AABB orbitalStasis$getTouchAabb() {
+		return TOUCH_AABB;
+	}
+
 	/**
 	 * Records per-tick contact between a fishing bobber and this pressure plate while letting
 	 * vanilla entity-inside behavior run naturally; {@link FishingHookMixin} binds the chamber once

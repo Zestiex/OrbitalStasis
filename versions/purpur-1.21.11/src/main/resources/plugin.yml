@@ -6,3 +6,12 @@ description: Server-side Purpur/Paper plugin enabling reliable wireless stasis c
 authors:
   - Zestiex
 website: https://github.com/Zestiex/OrbitalStasis
+commands:
+  orbitalstasis:
+    description: Manage named special command-executing stasis pressure plates.
+    usage: /orbitalstasis <add|edit|delete|list> ...
+    permission: orbitalstasis.admin
+permissions:
+  orbitalstasis.admin:
+    description: Allows creating, editing, deleting, and listing special command pressure plates.
+    default: op

@@ -7,7 +7,7 @@ A **server-side** Fabric mod & Purpur/Paper plugin for **Minecraft 26.3** (Fabri
 ## Design Philosophy
 
 - **Server-Side Only in Multiplayer, Ready for Singleplayer Too:** Declared with `"environment": "*"` and a `main` entrypoint in [`fabric.mod.json`](versions/26.3/src/main/resources/fabric.mod.json) while compiling strictly against `loom.serverOnlyMinecraftJar()` and guarding every Mixin with `ServerLevel` checks. Dedicated servers run it without requiring clients to install any mod, and singleplayer/LAN hosts get the exact same server-side mechanics out of the box.
-- **Pure Vanilla Mechanics:** No cooldowns, combat tags, warm-up delays, per-player chamber caps, custom lore, custom glint overrides, or custom commands. Vanilla ender pearl chunk loading remains untouched.
+- **Zero Custom Item Lore or Glint Overrides:** Vanilla ender pearl chunk loading remains untouched and bound fishing rods/goat horns stay completely vanilla-looking (no custom lore or glint overrides).
 - **Zero Marker Entities:** Pressure plates are locked directly at the block-state level without spawning invisible armor stands or marker entities.
 - **Zero Idle Chunk Loading:** Chamber chunks are never kept force-loaded by OrbitalStasis while waiting; they load on demand for 10 server ticks only when a recall is triggered.
 
@@ -17,23 +17,23 @@ A **server-side** Fabric mod & Purpur/Paper plugin for **Minecraft 26.3** (Fabri
 
 | Target | Java | Platform / Loader | Dependency | JAR | Client Mod Required (Multiplayer)? |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.3.1+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
-| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.3.1+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
-| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.3.1+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.4.0+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.4.0+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.4.0+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
 
 ### Dedicated Server (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` with Java 25, or `1.21.11` with Java 21).
-2. Place the matching **Fabric API** and `orbital_stasis-0.3.1+mc<mc_version>.jar` into your server's `mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.4.0+mc<mc_version>.jar` into your server's `mods/` directory.
 3. Start the server normally. Unmodded vanilla clients can connect and use stasis chambers immediately.
 
 ### Dedicated Server (Purpur / Paper 1.21.11)
 1. Run **Purpur 1.21.11** (or Paper 1.21.11) on Java 21.
-2. Place `orbital_stasis-0.3.1+purpur1.21.11.jar` into your server's `plugins/` directory.
+2. Place `orbital_stasis-0.4.0+purpur1.21.11.jar` into your server's `plugins/` directory.
 3. Start the server normally. Bindings persist in `plugins/OrbitalStasis/chambers.yml`, and unmodded vanilla clients can connect immediately.
 
 ### Singleplayer / Open to LAN (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` or `1.21.11`) on your client.
-2. Place the matching **Fabric API** and `orbital_stasis-0.3.1+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.4.0+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
 3. Launch Minecraft and load any Singleplayer world (LAN guests still need zero mods).
 
 ---
@@ -64,7 +64,17 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 - The `chamberId` is consumed from both the item and the server registry.
 - A bound fishing rod plays the vanilla fishing rod retrieve sound at your position; a bound Goat Horn plays its normal default horn sound and cooldown.
 - The chamber's chunk in its target dimension is ticketed to entity-ticking (`level 31`) for **10 server ticks**.
-- Once entity-ticking, the pressure plate unpowers, the adjacent trapdoor closes, and the suspended ender pearl collides and teleports you back to the chamber.
+- **Once entity-ticking**, the pressure plate unpowers, the adjacent trapdoor closes, and the suspended ender pearl collides and teleports you back to the chamber. If the plate is configured as a special command plate, its server command also executes.
+
+### 4. Special Command Pressure Plates (OP Only)
+Admins (permission level `2` on Fabric / `orbitalstasis.admin` on Purpur) can turn any pressure plate into a special command-executing stasis pressure plate that works identically to a normal bonded pressure plate while also running a server command whenever recalled via a bound fishing rod or goat horn:
+
+- `/orbitalstasis add <name> <command>` — Run while standing on a pressure plate to give that plate a unique `<name>` and `<command>` (supports `"quoted names"` and commands with or without a leading `/`).
+- `/orbitalstasis edit <name> <command>` — Update the command executed by `<name>` (also applies to any rods or goat horns already bound to that plate).
+- `/orbitalstasis delete <name>` — Remove the special command entry for `<name>` (existing bound rods/horns continue working as normal stasis chambers).
+- `/orbitalstasis list` — List all special command pressure plates along with their dimension/world, `(x, y, z)` coordinates, and configured commands.
+
+Special command plates stay active across repeated recalls until deleted with `/orbitalstasis delete <name>` or until the pressure plate block is broken/destroyed.
 
 ### Edge-Case Behavior
 
@@ -174,11 +184,12 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 ```
 
 The built JARs are collected into `build/libs/`:
-- `orbital_stasis-0.3.1+mc26.3.jar`
-- `orbital_stasis-0.3.1+mc1.21.11.jar`
-- `orbital_stasis-0.3.1+purpur1.21.11.jar`
+- `orbital_stasis-0.4.0+mc26.3.jar`
+- `orbital_stasis-0.4.0+mc1.21.11.jar`
+- `orbital_stasis-0.4.0+purpur1.21.11.jar`
 
 ### Test Suites
+- [`CommandPlateTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/CommandPlateTest.java) & [`CommandPlateTest` (Purpur)](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/CommandPlateTest.java): Verifies `/orbitalstasis` name/command normalization, quoted parsing, CRUD, plate-removal cleanup, and backward-compatible Codec/YAML round-trips.
 - [`BindDelayTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/BindDelayTest.java) & [`BindDelayTest` (Purpur)](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/BindDelayTest.java): Verifies the 25-tick (`1.25s`) settle threshold and resets when leaving or switching pressure plates.
 - [`StasisSavedDataTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java) & [`ChamberRegistryTest`](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/ChamberRegistryTest.java): Serialization round-trips across Overworld/Nether/End, multi-item plate lock reference counting, `removeAllAtPlate`, `hasChamber`, and chunk-scoped `pending_unlocks`.
 - [`RodTagHelperTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java) & [`ItemTagHelperTest`](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/ItemTagHelperTest.java): Tag read/write/clear lifecycle, malformed UUID handling, bindable item / goat-horn eligibility checks, and re-binding stale-tagged items.
@@ -189,8 +200,8 @@ The built JARs are collected into `build/libs/`:
 
 The [Release workflow](.github/workflows/release.yml) automatically compiles, tests, and publishes a GitHub Release with attached JARs:
 
-- **Combined release (all 3 JARs):** Push a tag `v0.3.1` (or run **Actions → Release → Run workflow** with `target: all`).
-- **Single-version release:** Push `v0.3.1+mc26.3`, `v0.3.1+mc1.21.11`, or `v0.3.1+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
+- **Combined release (all 3 JARs):** Push a tag `v0.4.0` (or run **Actions → Release → Run workflow** with `target: all`).
+- **Single-version release:** Push `v0.4.0+mc26.3`, `v0.4.0+mc1.21.11`, or `v0.4.0+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
 
 ---
 

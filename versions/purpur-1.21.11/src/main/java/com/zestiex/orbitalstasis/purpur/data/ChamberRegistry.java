@@ -1,5 +1,6 @@
 package com.zestiex.orbitalstasis.purpur.data;
 
+import com.zestiex.orbitalstasis.purpur.util.CommandTextUtil;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.Nullable;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -23,13 +25,15 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Persistent registry storing all active Purpur stasis chamber bindings and any deferred
- * pressure-plate unlocks awaiting chunk load, serialized to YAML.
+ * Persistent registry storing all active Purpur stasis chamber bindings, any deferred
+ * pressure-plate unlocks awaiting chunk load, and named command pressure plates, serialized to YAML.
  */
 public final class ChamberRegistry {
 	private final Map<UUID, PurpurChamberData> chambers = new HashMap<>();
 	private final Map<PlateLocationKey, Set<UUID>> plateIndex = new HashMap<>();
 	private final Set<PlateLocationKey> pendingUnlocks = new HashSet<>();
+	private final Map<PlateLocationKey, PurpurCommandPlateData> commandPlatesByPos = new HashMap<>();
+	private final Map<String, PurpurCommandPlateData> commandPlatesByName = new HashMap<>();
 	private boolean dirty;
 
 	public void putChamber(UUID chamberId, PurpurChamberData data) {
@@ -62,6 +66,11 @@ public final class ChamberRegistry {
 
 	public int removeAllAtPlate(PlateLocationKey plateKey) {
 		boolean changed = this.pendingUnlocks.remove(plateKey);
+		PurpurCommandPlateData removedCommandPlate = this.commandPlatesByPos.remove(plateKey);
+		if (removedCommandPlate != null) {
+			this.commandPlatesByName.remove(CommandTextUtil.nameKey(removedCommandPlate.name()));
+			changed = true;
+		}
 		Set<UUID> boundIds = this.plateIndex.remove(plateKey);
 		int removedCount = 0;
 		if (boundIds != null) {
@@ -76,6 +85,59 @@ public final class ChamberRegistry {
 			this.dirty = true;
 		}
 		return removedCount;
+	}
+
+	public void addCommandPlate(PurpurCommandPlateData data) {
+		indexCommandPlate(data);
+		this.dirty = true;
+	}
+
+	public @Nullable PurpurCommandPlateData editCommandPlate(String name, String newCommand) {
+		PurpurCommandPlateData existing = this.commandPlatesByName.get(CommandTextUtil.nameKey(name));
+		if (existing == null) {
+			return null;
+		}
+		PurpurCommandPlateData updated = new PurpurCommandPlateData(
+				existing.name(),
+				existing.worldKey(),
+				existing.worldName(),
+				existing.platePos(),
+				newCommand
+		);
+		this.commandPlatesByPos.put(updated.plateKey(), updated);
+		this.commandPlatesByName.put(CommandTextUtil.nameKey(updated.name()), updated);
+		this.dirty = true;
+		return updated;
+	}
+
+	public @Nullable PurpurCommandPlateData removeCommandPlateByName(String name) {
+		PurpurCommandPlateData removed = this.commandPlatesByName.remove(CommandTextUtil.nameKey(name));
+		if (removed != null) {
+			this.commandPlatesByPos.remove(removed.plateKey());
+			this.dirty = true;
+		}
+		return removed;
+	}
+
+	public @Nullable PurpurCommandPlateData getCommandPlateByName(String name) {
+		return this.commandPlatesByName.get(CommandTextUtil.nameKey(name));
+	}
+
+	public @Nullable PurpurCommandPlateData getCommandPlateAt(PlateLocationKey plateKey) {
+		return this.commandPlatesByPos.get(plateKey);
+	}
+
+	public boolean hasCommandPlateAt(PlateLocationKey plateKey) {
+		return this.commandPlatesByPos.containsKey(plateKey);
+	}
+
+	public List<PurpurCommandPlateData> getCommandPlatesView() {
+		if (this.commandPlatesByPos.isEmpty()) {
+			return List.of();
+		}
+		List<PurpurCommandPlateData> sorted = new ArrayList<>(this.commandPlatesByPos.values());
+		sorted.sort(Comparator.comparing(PurpurCommandPlateData::name, String.CASE_INSENSITIVE_ORDER));
+		return Collections.unmodifiableList(sorted);
 	}
 
 	public boolean isPlateLocked(PlateLocationKey plateKey) {
@@ -150,6 +212,21 @@ public final class ChamberRegistry {
 			pendingList.add(item);
 		}
 		config.set("pending_unlocks", pendingList);
+
+		List<PurpurCommandPlateData> sortedPlates = getCommandPlatesView();
+		List<Map<String, Object>> commandPlateList = new ArrayList<>(sortedPlates.size());
+		for (PurpurCommandPlateData plate : sortedPlates) {
+			Map<String, Object> item = new LinkedHashMap<>();
+			item.put("name", plate.name());
+			item.put("world_key", plate.worldKey());
+			item.put("world_name", plate.worldName());
+			item.put("x", plate.platePos().x());
+			item.put("y", plate.platePos().y());
+			item.put("z", plate.platePos().z());
+			item.put("command", plate.command());
+			commandPlateList.add(item);
+		}
+		config.set("command_plates", commandPlateList);
 		return config.saveToString();
 	}
 
@@ -204,6 +281,38 @@ public final class ChamberRegistry {
 				));
 			}
 		}
+
+		List<Map<?, ?>> commandPlateList = config.getMapList("command_plates");
+		for (Map<?, ?> entry : commandPlateList) {
+			Object rawName = entry.get("name");
+			Object rawWorldKey = entry.get("world_key");
+			Object rawWorldName = entry.get("world_name");
+			Object rawX = entry.get("x");
+			Object rawY = entry.get("y");
+			Object rawZ = entry.get("z");
+			Object rawCommand = entry.get("command");
+			if (rawName instanceof String name
+					&& rawWorldKey instanceof String worldKey && !worldKey.isEmpty()
+					&& rawX instanceof Number x
+					&& rawY instanceof Number y
+					&& rawZ instanceof Number z
+					&& rawCommand instanceof String command) {
+				String normalizedName = CommandTextUtil.normalizeBondName(name);
+				String normalizedCommand = CommandTextUtil.normalizeCommand(command);
+				if (normalizedName == null || normalizedCommand == null) {
+					continue;
+				}
+				String worldName = rawWorldName instanceof String s ? s : "";
+				registry.indexCommandPlate(new PurpurCommandPlateData(
+						normalizedName,
+						worldKey,
+						worldName,
+						new BlockPosKey(x.intValue(), y.intValue(), z.intValue()),
+						normalizedCommand
+				));
+			}
+		}
+
 		registry.dirty = false;
 		return registry;
 	}
@@ -229,6 +338,19 @@ public final class ChamberRegistry {
 			Files.move(tempFile, path, StandardCopyOption.REPLACE_EXISTING);
 		}
 		this.dirty = false;
+	}
+
+	private void indexCommandPlate(PurpurCommandPlateData data) {
+		PlateLocationKey posKey = data.plateKey();
+		PurpurCommandPlateData previousAtPos = this.commandPlatesByPos.put(posKey, data);
+		if (previousAtPos != null) {
+			this.commandPlatesByName.remove(CommandTextUtil.nameKey(previousAtPos.name()));
+		}
+		String nameKey = CommandTextUtil.nameKey(data.name());
+		PurpurCommandPlateData previousAtName = this.commandPlatesByName.put(nameKey, data);
+		if (previousAtName != null && !previousAtName.plateKey().equals(posKey)) {
+			this.commandPlatesByPos.remove(previousAtName.plateKey());
+		}
 	}
 
 	private void removeFromPlateIndex(PlateLocationKey plateKey, UUID chamberId) {

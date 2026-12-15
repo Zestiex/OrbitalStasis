@@ -46,4 +46,12 @@ class ItemTagHelperTest {
 		assertTrue(PurpurChamberManager.isBindableGoatHorn(Material.GOAT_HORN, 1, staleId, id -> id.equals(activeId)));
 		assertFalse(PurpurChamberManager.isBindableGoatHorn(Material.GOAT_HORN, 2, staleId, id -> false));
 	}
+
+	@Test
+	void tracksAliveGoatHornsWithoutRequiringEntityWorldAdd() {
+		assertTrue(PurpurChamberManager.shouldTrackHornItem(false, Material.GOAT_HORN));
+		assertFalse(PurpurChamberManager.shouldTrackHornItem(true, Material.GOAT_HORN));
+		assertFalse(PurpurChamberManager.shouldTrackHornItem(false, Material.FISHING_ROD));
+		assertFalse(PurpurChamberManager.shouldTrackHornItem(false, null));
+	}
 }

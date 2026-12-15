@@ -19,7 +19,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.Item;
@@ -77,8 +76,6 @@ public final class ChamberManager {
 			TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE
 	);
 
-	private static final UUID NIL_UUID = new UUID(0L, 0L);
-
 	private static final Map<ChunkTicketKey, ActiveRecallTicket> ACTIVE_TICKETS = new HashMap<>();
 
 	private ChamberManager() {
@@ -99,6 +96,18 @@ public final class ChamberManager {
 			return 0;
 		}
 		return currentPos.equals(previousPos) ? previousTicks + 1 : 1;
+	}
+
+	public static int nextBindTickCount(
+			@Nullable BlockPos previousPos,
+			int previousTicks,
+			@Nullable BlockPos currentPos,
+			boolean sneaking
+	) {
+		if (!sneaking) {
+			return 0;
+		}
+		return nextBindTickCount(previousPos, previousTicks, currentPos);
 	}
 
 	public static boolean isBindReady(int contactTicks) {
@@ -160,7 +169,7 @@ public final class ChamberManager {
 		if (!(hook.getPlayerOwner() instanceof ServerPlayer player)) {
 			return false;
 		}
-		if (hook.level() != player.level()) {
+		if (hook.level() != player.level() || !player.isShiftKeyDown()) {
 			return false;
 		}
 
@@ -256,11 +265,15 @@ public final class ChamberManager {
 		if (itemEntity.isRemoved() || !isBindableGoatHorn(level.getServer(), itemEntity.getItem())) {
 			return false;
 		}
+		if (!(itemEntity.getOwner() instanceof ServerPlayer ownerPlayer)
+				|| ownerPlayer.level() != level
+				|| !ownerPlayer.isShiftKeyDown()) {
+			return false;
+		}
 
 		UUID chamberId = UUID.randomUUID();
 		BlockPos immutablePos = pos.immutable();
-		Entity owner = itemEntity.getOwner();
-		UUID ownerUuid = owner != null ? owner.getUUID() : NIL_UUID;
+		UUID ownerUuid = ownerPlayer.getUUID();
 
 		ItemStack boundStack = itemEntity.getItem().copy();
 		RodTagHelper.setChamberId(boundStack, chamberId);

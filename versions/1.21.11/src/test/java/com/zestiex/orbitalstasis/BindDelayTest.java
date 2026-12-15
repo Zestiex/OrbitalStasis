@@ -50,4 +50,16 @@ class BindDelayTest {
 		assertEquals(0, ChamberManager.nextBindTickCount(firstPlate, 15, null));
 		assertEquals(1, ChamberManager.nextBindTickCount(firstPlate, 15, otherPlate));
 	}
+
+	@Test
+	void uncrouchingResetsBindTimerEvenOnSamePlate() {
+		BlockPos platePos = new BlockPos(4, 64, 4);
+
+		assertEquals(0, ChamberManager.nextBindTickCount(null, 0, platePos, false));
+		assertEquals(0, ChamberManager.nextBindTickCount(platePos, 15, platePos, false));
+
+		int readyTicks = ChamberManager.nextBindTickCount(platePos, ChamberManager.BIND_DELAY_TICKS - 1, platePos, true);
+		assertEquals(ChamberManager.BIND_DELAY_TICKS, readyTicks);
+		assertTrue(ChamberManager.isBindReady(readyTicks));
+	}
 }

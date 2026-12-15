@@ -46,8 +46,9 @@ Build any standard ender pearl stasis chamber:
 - A trapdoor positioned to collide with the pearl when closed, held open by a redstone signal from any pressure plate (`PressurePlateBlock` or `WeightedPressurePlateBlock` — wood, stone, polished blackstone, gold, or iron).
 
 ### 2. Bind a Fishing Rod or Goat Horn
-Cast an unbound fishing rod so its bobber lands on the pressure plate, **or** throw (`Q`) an unbound Goat Horn onto the pressure plate:
-- Once the bobber or dropped Goat Horn rests on the pressure plate for **~1.25 seconds (25 ticks)**, a crisp click sound (`SoundEvents.LEVER_CLICK`) plays and the item connects. (Fishing bobbers disappear cleanly; bound Goat Horns stay on the plate for you to pick up.) Reeling in or picking up the item before 1.25 seconds cancels binding.
+Hold crouch (`Shift`) while casting an unbound fishing rod so its bobber lands on the pressure plate, **or** hold crouch (`Shift`) and throw (`Q`) an unbound Goat Horn onto the pressure plate:
+- Keep crouching for the entire **~1.25 seconds (25 ticks)** while the bobber or dropped Goat Horn rests on the pressure plate. Once complete, a crisp click sound (`SoundEvents.LEVER_CLICK`) plays and the item connects. (Fishing bobbers disappear cleanly; bound Goat Horns stay on the plate for you to pick up.) Reeling in, picking up the item, or uncrouching before 1.25 seconds cancels binding.
+- Once bound, you can uncrouch and use the fishing rod or Goat Horn normally to trigger recalls.
 - The pressure plate remains locked in its full powered state (`POWERED = true` or `POWER = 15`), keeping the trapdoor open without spawning any armor stands or marker entities.
 - A unique `UUID` (`chamberId`) is stored inside the item's `minecraft:custom_data` component (`orbital_stasis_chamber_id`).
 - If you are dual-wielding two fishing rods, OrbitalStasis tracks the exact hand that cast the bobber and tags only that rod.

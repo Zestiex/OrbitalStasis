@@ -107,4 +107,22 @@ public final class PlateGeometry {
 		}
 		return null;
 	}
+
+	public static @Nullable BlockPosKey findPlateForEntity(
+			World world,
+			BlockPosKey entityBlockPos,
+			double entityY,
+			BoundingBox bb,
+			@Nullable BlockPosKey preferredPos
+	) {
+		BlockPosKey intersecting = findIntersectingPlate(world, bb, preferredPos);
+		if (intersecting != null) {
+			return intersecting;
+		}
+		if (entityY <= entityBlockPos.y() + 0.35D
+				&& isPressurePlate(world.getBlockAt(entityBlockPos.x(), entityBlockPos.y(), entityBlockPos.z()).getType())) {
+			return entityBlockPos;
+		}
+		return null;
+	}
 }

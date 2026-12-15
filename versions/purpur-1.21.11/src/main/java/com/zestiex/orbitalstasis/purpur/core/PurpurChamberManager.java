@@ -57,6 +57,7 @@ public final class PurpurChamberManager {
 	public static final float BIND_CLICK_PITCH = 1.4F;
 	public static final int RECALL_TICKET_DURATION_TICKS = 10;
 	public static final int RECALL_TICKET_RADIUS = 1;
+	private static final UUID NIL_UUID = new UUID(0L, 0L);
 
 	private final Plugin plugin;
 	private final ChamberRegistry registry;
@@ -98,10 +99,24 @@ public final class PurpurChamberManager {
 			@Nullable BlockPosKey currentPos,
 			boolean sneaking
 	) {
-		if (!sneaking) {
+		return nextBindTickCount(previousPos, previousTicks, currentPos, true, sneaking);
+	}
+
+	public static int nextBindTickCount(
+			@Nullable BlockPosKey previousPos,
+			int previousTicks,
+			@Nullable BlockPosKey currentPos,
+			boolean requireCrouch,
+			boolean crouching
+	) {
+		if (requireCrouch && !crouching) {
 			return 0;
 		}
 		return nextBindTickCount(previousPos, previousTicks, currentPos);
+	}
+
+	public boolean isCrouchToBindRequired() {
+		return this.registry.isCrouchToBind();
 	}
 
 	public static boolean isBindReady(int contactTicks) {
@@ -481,10 +496,12 @@ public final class PurpurChamberManager {
 
 			TrackedHook tracked = entry.getValue();
 			Player player = Bukkit.getPlayer(tracked.ownerUuid);
+			boolean requireCrouch = isCrouchToBindRequired();
+			boolean crouching = player != null && player.isSneaking();
 			if (player == null
 					|| !player.isOnline()
 					|| !player.getWorld().equals(hook.getWorld())
-					|| !player.isSneaking()) {
+					|| (requireCrouch && !crouching)) {
 				tracked.pendingPlatePos = null;
 				tracked.plateContactTicks = 0;
 				continue;
@@ -497,8 +514,10 @@ public final class PurpurChamberManager {
 				continue;
 			}
 
-			BlockPosKey currentPos = PlateGeometry.findIntersectingPlate(
+			BlockPosKey currentPos = PlateGeometry.findPlateForEntity(
 					hook.getWorld(),
+					BlockPosKey.of(hook.getLocation()),
+					hook.getLocation().getY(),
 					hook.getBoundingBox(),
 					tracked.pendingPlatePos
 			);
@@ -506,7 +525,8 @@ public final class PurpurChamberManager {
 					tracked.pendingPlatePos,
 					tracked.plateContactTicks,
 					currentPos,
-					player.isSneaking()
+					requireCrouch,
+					crouching
 			);
 			tracked.pendingPlatePos = currentPos;
 			tracked.plateContactTicks = nextTicks;
@@ -530,7 +550,7 @@ public final class PurpurChamberManager {
 			EquipmentSlot rodHand,
 			FishHook hook
 	) {
-		if (!player.isSneaking()) {
+		if (isCrouchToBindRequired() && !player.isSneaking()) {
 			return false;
 		}
 		ItemStack rodStack = player.getInventory().getItem(rodHand);
@@ -576,20 +596,31 @@ public final class PurpurChamberManager {
 				continue;
 			}
 			TrackedHorn tracked = entry.getValue();
-			UUID throwerId = item.getThrower();
-			Player thrower = throwerId != null ? Bukkit.getPlayer(throwerId) : null;
-			if (!isBindableGoatHorn(item.getItemStack())
-					|| thrower == null
-					|| !thrower.isOnline()
-					|| !thrower.getWorld().equals(item.getWorld())
-					|| !thrower.isSneaking()) {
+			if (!isBindableGoatHorn(item.getItemStack())) {
 				tracked.pendingPlatePos = null;
 				tracked.plateContactTicks = 0;
 				continue;
 			}
+			boolean requireCrouch = isCrouchToBindRequired();
+			boolean crouching = false;
+			if (requireCrouch) {
+				UUID throwerId = item.getThrower();
+				Player thrower = throwerId != null ? Bukkit.getPlayer(throwerId) : null;
+				if (thrower == null
+						|| !thrower.isOnline()
+						|| !thrower.getWorld().equals(item.getWorld())
+						|| !thrower.isSneaking()) {
+					tracked.pendingPlatePos = null;
+					tracked.plateContactTicks = 0;
+					continue;
+				}
+				crouching = true;
+			}
 
-			BlockPosKey currentPos = PlateGeometry.findIntersectingPlate(
+			BlockPosKey currentPos = PlateGeometry.findPlateForEntity(
 					item.getWorld(),
+					BlockPosKey.of(item.getLocation()),
+					item.getLocation().getY(),
 					item.getBoundingBox(),
 					tracked.pendingPlatePos
 			);
@@ -597,7 +628,8 @@ public final class PurpurChamberManager {
 					tracked.pendingPlatePos,
 					tracked.plateContactTicks,
 					currentPos,
-					thrower.isSneaking()
+					requireCrouch,
+					!requireCrouch || crouching
 			);
 			tracked.pendingPlatePos = currentPos;
 			tracked.plateContactTicks = nextTicks;
@@ -618,17 +650,23 @@ public final class PurpurChamberManager {
 		if (!itemEntity.isValid() || !isBindableGoatHorn(stack)) {
 			return false;
 		}
+		boolean requireCrouch = isCrouchToBindRequired();
 		UUID throwerId = itemEntity.getThrower();
-		Player thrower = throwerId != null ? Bukkit.getPlayer(throwerId) : null;
-		if (thrower == null
-				|| !thrower.isOnline()
-				|| !thrower.getWorld().equals(itemEntity.getWorld())
-				|| !thrower.isSneaking()) {
-			return false;
+		UUID ownerUuid;
+		if (requireCrouch) {
+			Player thrower = throwerId != null ? Bukkit.getPlayer(throwerId) : null;
+			if (thrower == null
+					|| !thrower.isOnline()
+					|| !thrower.getWorld().equals(itemEntity.getWorld())
+					|| !thrower.isSneaking()) {
+				return false;
+			}
+			ownerUuid = thrower.getUniqueId();
+		} else {
+			ownerUuid = throwerId != null ? throwerId : NIL_UUID;
 		}
 
 		UUID chamberId = UUID.randomUUID();
-		UUID ownerUuid = thrower.getUniqueId();
 
 		ItemStack boundStack = stack.clone();
 		this.itemTagHelper.setChamberId(boundStack, chamberId);

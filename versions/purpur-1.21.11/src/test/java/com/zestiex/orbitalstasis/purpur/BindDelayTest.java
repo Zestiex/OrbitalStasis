@@ -54,4 +54,20 @@ class BindDelayTest {
 		assertEquals(PurpurChamberManager.BIND_DELAY_TICKS, readyTicks);
 		assertTrue(PurpurChamberManager.isBindReady(readyTicks));
 	}
+
+	@Test
+	void optionalCrouchAllowsBindingWithoutCrouchingWhenDisabled() {
+		BlockPosKey platePos = new BlockPosKey(4, 64, 4);
+
+		assertEquals(0, PurpurChamberManager.nextBindTickCount(platePos, 15, platePos, true, false));
+
+		int ticks = 0;
+		BlockPosKey trackedPos = null;
+		for (int i = 1; i <= PurpurChamberManager.BIND_DELAY_TICKS; i++) {
+			ticks = PurpurChamberManager.nextBindTickCount(trackedPos, ticks, platePos, false, false);
+			trackedPos = platePos;
+			assertEquals(i, ticks);
+		}
+		assertTrue(PurpurChamberManager.isBindReady(ticks));
+	}
 }

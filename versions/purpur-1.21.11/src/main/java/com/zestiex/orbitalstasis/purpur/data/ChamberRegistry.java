@@ -29,11 +29,14 @@ import java.util.UUID;
  * pressure-plate unlocks awaiting chunk load, and named command pressure plates, serialized to YAML.
  */
 public final class ChamberRegistry {
+	public static final boolean DEFAULT_CROUCH_TO_BIND = true;
+
 	private final Map<UUID, PurpurChamberData> chambers = new HashMap<>();
 	private final Map<PlateLocationKey, Set<UUID>> plateIndex = new HashMap<>();
 	private final Set<PlateLocationKey> pendingUnlocks = new HashSet<>();
 	private final Map<PlateLocationKey, PurpurCommandPlateData> commandPlatesByPos = new HashMap<>();
 	private final Map<String, PurpurCommandPlateData> commandPlatesByName = new HashMap<>();
+	private boolean crouchToBind = DEFAULT_CROUCH_TO_BIND;
 	private boolean dirty;
 
 	public void putChamber(UUID chamberId, PurpurChamberData data) {
@@ -180,6 +183,17 @@ public final class ChamberRegistry {
 		return this.pendingUnlocks.size();
 	}
 
+	public boolean isCrouchToBind() {
+		return this.crouchToBind;
+	}
+
+	public void setCrouchToBind(boolean crouchToBind) {
+		if (this.crouchToBind != crouchToBind) {
+			this.crouchToBind = crouchToBind;
+			this.dirty = true;
+		}
+	}
+
 	public boolean isDirty() {
 		return this.dirty;
 	}
@@ -227,6 +241,7 @@ public final class ChamberRegistry {
 			commandPlateList.add(item);
 		}
 		config.set("command_plates", commandPlateList);
+		config.set("crouch_to_bind", this.crouchToBind);
 		return config.saveToString();
 	}
 
@@ -313,6 +328,7 @@ public final class ChamberRegistry {
 			}
 		}
 
+		registry.crouchToBind = config.getBoolean("crouch_to_bind", DEFAULT_CROUCH_TO_BIND);
 		registry.dirty = false;
 		return registry;
 	}

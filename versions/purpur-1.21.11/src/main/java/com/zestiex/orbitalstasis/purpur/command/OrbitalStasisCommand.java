@@ -25,7 +25,7 @@ import java.util.Locale;
  */
 public final class OrbitalStasisCommand implements CommandExecutor, TabCompleter {
 	private static final String ADMIN_PERMISSION = "orbitalstasis.admin";
-	private static final List<String> SUBCOMMANDS = List.of("add", "edit", "delete", "list");
+	private static final List<String> SUBCOMMANDS = List.of("add", "edit", "delete", "list", "crouch");
 
 	private final PurpurChamberManager manager;
 
@@ -55,6 +55,7 @@ public final class OrbitalStasisCommand implements CommandExecutor, TabCompleter
 			case "edit" -> handleEdit(sender, args);
 			case "delete" -> handleDelete(sender, args);
 			case "list" -> handleList(sender);
+			case "crouch" -> handleCrouch(sender, args);
 			default -> sendUsage(sender);
 		}
 		return true;
@@ -90,6 +91,16 @@ public final class OrbitalStasisCommand implements CommandExecutor, TabCompleter
 					if (suggestion.toLowerCase(Locale.ROOT).startsWith(prefix)
 							|| plate.name().toLowerCase(Locale.ROOT).startsWith(prefix)) {
 						matches.add(suggestion);
+					}
+				}
+				return matches;
+			}
+			if ("crouch".equals(sub)) {
+				String prefix = args[1].toLowerCase(Locale.ROOT);
+				List<String> matches = new ArrayList<>();
+				for (String option : List.of("true", "false")) {
+					if (option.startsWith(prefix)) {
+						matches.add(option);
 					}
 				}
 				return matches;
@@ -198,8 +209,37 @@ public final class OrbitalStasisCommand implements CommandExecutor, TabCompleter
 		}
 	}
 
+	private void handleCrouch(CommandSender sender, String[] args) {
+		if (args.length == 1) {
+			boolean enabled = this.manager.getRegistry().isCrouchToBind();
+			sender.sendMessage(
+					enabled
+							? "Crouch-to-bind is currently enabled (true)."
+							: "Crouch-to-bind is currently disabled (false)."
+			);
+			return;
+		}
+		if (args.length != 2) {
+			sender.sendMessage("Usage: /orbitalstasis crouch [true|false]");
+			return;
+		}
+		String raw = args[1].toLowerCase(Locale.ROOT);
+		if (!"true".equals(raw) && !"false".equals(raw)) {
+			sender.sendMessage("Usage: /orbitalstasis crouch [true|false]");
+			return;
+		}
+		boolean enabled = Boolean.parseBoolean(raw);
+		this.manager.getRegistry().setCrouchToBind(enabled);
+		this.manager.saveIfDirty();
+		sender.sendMessage(
+				enabled
+						? "Crouch-to-bind is now enabled (crouching is required to bind fishing rods and goat horns)."
+						: "Crouch-to-bind is now disabled (crouching is no longer required to bind fishing rods and goat horns)."
+		);
+	}
+
 	private static void sendUsage(CommandSender sender) {
-		sender.sendMessage("Usage: /orbitalstasis <add <name> <command> | edit <name> <command> | delete <name> | list>");
+		sender.sendMessage("Usage: /orbitalstasis <add <name> <command> | edit <name> <command> | delete <name> | list | crouch [true|false]>");
 	}
 
 	private static String formatLocation(PurpurCommandPlateData plate) {

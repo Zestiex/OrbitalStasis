@@ -1,5 +1,6 @@
 package com.zestiex.orbitalstasis.command;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -58,6 +59,10 @@ public final class OrbitalStasisCommand {
 										.executes(OrbitalStasisCommand::executeDelete)))
 						.then(Commands.literal("list")
 								.executes(OrbitalStasisCommand::executeList))
+						.then(Commands.literal("crouch")
+								.executes(OrbitalStasisCommand::executeGetCrouch)
+								.then(Commands.argument("enabled", BoolArgumentType.bool())
+										.executes(OrbitalStasisCommand::executeSetCrouch)))
 		));
 	}
 
@@ -172,6 +177,29 @@ public final class OrbitalStasisCommand {
 			), false);
 		}
 		return plates.size();
+	}
+
+	private static int executeGetCrouch(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		boolean enabled = StasisSavedData.get(source.getServer()).isCrouchToBind();
+		source.sendSuccess(() -> Component.literal(
+				enabled
+						? "Crouch-to-bind is currently enabled (true)."
+						: "Crouch-to-bind is currently disabled (false)."
+		), false);
+		return 1;
+	}
+
+	private static int executeSetCrouch(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		boolean enabled = BoolArgumentType.getBool(context, "enabled");
+		StasisSavedData.get(source.getServer()).setCrouchToBind(enabled);
+		source.sendSuccess(() -> Component.literal(
+				enabled
+						? "Crouch-to-bind is now enabled (crouching is required to bind fishing rods and goat horns)."
+						: "Crouch-to-bind is now disabled (crouching is no longer required to bind fishing rods and goat horns)."
+		), true);
+		return 1;
 	}
 
 	private static String formatLocation(CommandPlateData plate) {

@@ -6,6 +6,7 @@ import com.zestiex.orbitalstasis.data.PlateKey;
 import com.zestiex.orbitalstasis.data.StasisSavedData;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.Bootstrap;
@@ -111,5 +112,29 @@ class StasisSavedDataTest {
 		assertFalse(data.hasChamber(secondId));
 		assertFalse(data.isPlateLocked(plate));
 		assertTrue(data.getChambersView().isEmpty());
+	}
+
+	@Test
+	void crouchToBindDefaultsToTrueAndPersistsAcrossCodecRoundTrip() {
+		StasisSavedData data = new StasisSavedData();
+		assertTrue(data.isCrouchToBind());
+
+		data.setCrouchToBind(false);
+		assertFalse(data.isCrouchToBind());
+		assertTrue(data.isDirty());
+
+		CompoundTag disabledTag = (CompoundTag) StasisSavedData.CODEC.encodeStart(NbtOps.INSTANCE, data).getOrThrow();
+		StasisSavedData decodedDisabled = StasisSavedData.CODEC.parse(NbtOps.INSTANCE, disabledTag).getOrThrow();
+		assertFalse(decodedDisabled.isCrouchToBind());
+
+		decodedDisabled.setCrouchToBind(true);
+		CompoundTag enabledTag = (CompoundTag) StasisSavedData.CODEC.encodeStart(NbtOps.INSTANCE, decodedDisabled).getOrThrow();
+		StasisSavedData decodedEnabled = StasisSavedData.CODEC.parse(NbtOps.INSTANCE, enabledTag).getOrThrow();
+		assertTrue(decodedEnabled.isCrouchToBind());
+
+		CompoundTag legacyTag = disabledTag.copy();
+		legacyTag.remove("crouch_to_bind");
+		StasisSavedData legacyDecoded = StasisSavedData.CODEC.parse(NbtOps.INSTANCE, legacyTag).getOrThrow();
+		assertTrue(legacyDecoded.isCrouchToBind());
 	}
 }

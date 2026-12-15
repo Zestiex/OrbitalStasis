@@ -30,6 +30,8 @@ import java.util.UUID;
  * pressure-plate unlocks awaiting chunk load, and named command pressure plates.
  */
 public final class StasisSavedData extends SavedData {
+	public static final boolean DEFAULT_CROUCH_TO_BIND = true;
+
 	public static final Codec<StasisSavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
 			Codec.unboundedMap(UUIDUtil.STRING_CODEC, ChamberData.CODEC)
 					.optionalFieldOf("chambers", Map.of())
@@ -39,7 +41,10 @@ public final class StasisSavedData extends SavedData {
 					.forGetter(data -> List.copyOf(data.pendingUnlocks)),
 			CommandPlateData.CODEC.listOf()
 					.optionalFieldOf("command_plates", List.of())
-					.forGetter(data -> List.copyOf(data.commandPlatesByPos.values()))
+					.forGetter(data -> List.copyOf(data.commandPlatesByPos.values())),
+			Codec.BOOL
+					.optionalFieldOf("crouch_to_bind", DEFAULT_CROUCH_TO_BIND)
+					.forGetter(StasisSavedData::isCrouchToBind)
 	).apply(instance, StasisSavedData::new));
 
 	public static final SavedDataType<StasisSavedData> TYPE = new SavedDataType<>(
@@ -54,6 +59,7 @@ public final class StasisSavedData extends SavedData {
 	private final Set<PlateKey> pendingUnlocks = new HashSet<>();
 	private final Map<PlateKey, CommandPlateData> commandPlatesByPos = new HashMap<>();
 	private final Map<String, CommandPlateData> commandPlatesByName = new HashMap<>();
+	private boolean crouchToBind = DEFAULT_CROUCH_TO_BIND;
 
 	public StasisSavedData() {
 	}
@@ -61,7 +67,8 @@ public final class StasisSavedData extends SavedData {
 	private StasisSavedData(
 			Map<UUID, ChamberData> chambers,
 			List<PlateKey> pendingUnlocks,
-			List<CommandPlateData> commandPlates
+			List<CommandPlateData> commandPlates,
+			boolean crouchToBind
 	) {
 		for (Map.Entry<UUID, ChamberData> entry : chambers.entrySet()) {
 			UUID chamberId = entry.getKey();
@@ -73,6 +80,7 @@ public final class StasisSavedData extends SavedData {
 		for (CommandPlateData commandPlate : commandPlates) {
 			indexCommandPlate(commandPlate);
 		}
+		this.crouchToBind = crouchToBind;
 	}
 
 	public static StasisSavedData get(MinecraftServer server) {
@@ -220,6 +228,17 @@ public final class StasisSavedData extends SavedData {
 
 	public int pendingUnlockCount() {
 		return this.pendingUnlocks.size();
+	}
+
+	public boolean isCrouchToBind() {
+		return this.crouchToBind;
+	}
+
+	public void setCrouchToBind(boolean crouchToBind) {
+		if (this.crouchToBind != crouchToBind) {
+			this.crouchToBind = crouchToBind;
+			setDirty();
+		}
 	}
 
 	private void indexCommandPlate(CommandPlateData data) {

@@ -17,23 +17,23 @@ A **server-side** Fabric mod & Purpur/Paper plugin for **Minecraft 26.3** (Fabri
 
 | Target | Java | Platform / Loader | Dependency | JAR | Client Mod Required (Multiplayer)? |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.4.0+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
-| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.4.0+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
-| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.4.0+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.4.1+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.4.1+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.4.1+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
 
 ### Dedicated Server (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` with Java 25, or `1.21.11` with Java 21).
-2. Place the matching **Fabric API** and `orbital_stasis-0.4.0+mc<mc_version>.jar` into your server's `mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.4.1+mc<mc_version>.jar` into your server's `mods/` directory.
 3. Start the server normally. Unmodded vanilla clients can connect and use stasis chambers immediately.
 
 ### Dedicated Server (Purpur / Paper 1.21.11)
 1. Run **Purpur 1.21.11** (or Paper 1.21.11) on Java 21.
-2. Place `orbital_stasis-0.4.0+purpur1.21.11.jar` into your server's `plugins/` directory.
+2. Place `orbital_stasis-0.4.1+purpur1.21.11.jar` into your server's `plugins/` directory.
 3. Start the server normally. Bindings persist in `plugins/OrbitalStasis/chambers.yml`, and unmodded vanilla clients can connect immediately.
 
 ### Singleplayer / Open to LAN (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` or `1.21.11`) on your client.
-2. Place the matching **Fabric API** and `orbital_stasis-0.4.0+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.4.1+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
 3. Launch Minecraft and load any Singleplayer world (LAN guests still need zero mods).
 
 ---
@@ -46,8 +46,8 @@ Build any standard ender pearl stasis chamber:
 - A trapdoor positioned to collide with the pearl when closed, held open by a redstone signal from any pressure plate (`PressurePlateBlock` or `WeightedPressurePlateBlock` — wood, stone, polished blackstone, gold, or iron).
 
 ### 2. Bind a Fishing Rod or Goat Horn
-Hold crouch (`Shift`) while casting an unbound fishing rod so its bobber lands on the pressure plate, **or** hold crouch (`Shift`) and throw (`Q`) an unbound Goat Horn onto the pressure plate:
-- Keep crouching for the entire **~1.25 seconds (25 ticks)** while the bobber or dropped Goat Horn rests on the pressure plate. Once complete, a crisp click sound (`SoundEvents.LEVER_CLICK`) plays and the item connects. (Fishing bobbers disappear cleanly; bound Goat Horns stay on the plate for you to pick up.) Reeling in, picking up the item, or uncrouching before 1.25 seconds cancels binding.
+Hold crouch (`Shift`) while casting an unbound fishing rod so its bobber lands on the pressure plate, **or** hold crouch (`Shift`) and throw (`Q`) an unbound Goat Horn onto the pressure plate (crouching is required by default, and admins can toggle it with `/orbitalstasis crouch [true|false]`):
+- Keep crouching (when crouch-to-bind is enabled) for the entire **~1.25 seconds (25 ticks)** while the bobber or dropped Goat Horn rests on the pressure plate. Once complete, a crisp click sound (`SoundEvents.LEVER_CLICK`) plays and the item connects. (Fishing bobbers disappear cleanly; bound Goat Horns stay on the plate for you to pick up.) Reeling in, picking up the item, or uncrouching (when required) before 1.25 seconds cancels binding.
 - Once bound, you can uncrouch and use the fishing rod or Goat Horn normally to trigger recalls.
 - The pressure plate remains locked in its full powered state (`POWERED = true` or `POWER = 15`), keeping the trapdoor open without spawning any armor stands or marker entities.
 - A unique `UUID` (`chamberId`) is stored inside the item's `minecraft:custom_data` component (`orbital_stasis_chamber_id`).
@@ -73,6 +73,7 @@ Admins (permission level `2` on Fabric / `orbitalstasis.admin` on Purpur) can tu
 - `/orbitalstasis edit <name> <command>` — Update the command executed by `<name>` (also applies to any rods or goat horns already bound to that plate).
 - `/orbitalstasis delete <name>` — Remove the special command entry for `<name>` (existing bound rods/horns continue working as normal stasis chambers).
 - `/orbitalstasis list` — List all special command pressure plates along with their dimension/world, `(x, y, z)` coordinates, and configured commands.
+- `/orbitalstasis crouch [true|false]` — View or toggle whether players must crouch while binding fishing rods and goat horns (defaults to `true`, persisted in world/plugin data).
 
 Special command plates stay active across repeated recalls until deleted with `/orbitalstasis delete <name>` or until the pressure plate block is broken/destroyed.
 
@@ -184,9 +185,9 @@ Special command plates stay active across repeated recalls until deleted with `/
 ```
 
 The built JARs are collected into `build/libs/`:
-- `orbital_stasis-0.4.0+mc26.3.jar`
-- `orbital_stasis-0.4.0+mc1.21.11.jar`
-- `orbital_stasis-0.4.0+purpur1.21.11.jar`
+- `orbital_stasis-0.4.1+mc26.3.jar`
+- `orbital_stasis-0.4.1+mc1.21.11.jar`
+- `orbital_stasis-0.4.1+purpur1.21.11.jar`
 
 ### Test Suites
 - [`CommandPlateTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/CommandPlateTest.java) & [`CommandPlateTest` (Purpur)](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/CommandPlateTest.java): Verifies `/orbitalstasis` name/command normalization, quoted parsing, CRUD, plate-removal cleanup, and backward-compatible Codec/YAML round-trips.
@@ -200,8 +201,8 @@ The built JARs are collected into `build/libs/`:
 
 The [Release workflow](.github/workflows/release.yml) automatically compiles, tests, and publishes a GitHub Release with attached JARs:
 
-- **Combined release (all 3 JARs):** Push a tag `v0.4.0` (or run **Actions → Release → Run workflow** with `target: all`).
-- **Single-version release:** Push `v0.4.0+mc26.3`, `v0.4.0+mc1.21.11`, or `v0.4.0+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
+- **Combined release (all 3 JARs):** Push a tag `v0.4.1` (or run **Actions → Release → Run workflow** with `target: all`).
+- **Single-version release:** Push `v0.4.1+mc26.3`, `v0.4.1+mc1.21.11`, or `v0.4.1+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
 
 ---
 

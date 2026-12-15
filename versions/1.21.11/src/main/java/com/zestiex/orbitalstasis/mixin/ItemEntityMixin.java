@@ -52,17 +52,28 @@ public abstract class ItemEntityMixin implements ItemEntityRemovalTracker {
 		if (self.isRemoved() || !(self.level() instanceof ServerLevel serverLevel)) {
 			return;
 		}
-		if (!ChamberManager.isBindableGoatHorn(serverLevel.getServer(), self.getItem())
-				|| !(self.getOwner() instanceof ServerPlayer ownerPlayer)
-				|| ownerPlayer.level() != serverLevel
-				|| !ownerPlayer.isShiftKeyDown()) {
+		if (!ChamberManager.isBindableGoatHorn(serverLevel.getServer(), self.getItem())) {
 			this.orbitalStasis$pendingPlatePos = null;
 			this.orbitalStasis$plateContactTicks = 0;
 			return;
 		}
+		boolean requireCrouch = ChamberManager.isCrouchToBindRequired(serverLevel.getServer());
+		boolean crouching = false;
+		if (requireCrouch) {
+			if (!(self.getOwner() instanceof ServerPlayer ownerPlayer)
+					|| ownerPlayer.level() != serverLevel
+					|| !ChamberManager.isPlayerCrouching(ownerPlayer)) {
+				this.orbitalStasis$pendingPlatePos = null;
+				this.orbitalStasis$plateContactTicks = 0;
+				return;
+			}
+			crouching = true;
+		}
 
-		BlockPos currentPos = ChamberManager.findIntersectingPlate(
+		BlockPos currentPos = ChamberManager.findPlateForEntity(
 				serverLevel,
+				self.blockPosition(),
+				self.getY(),
 				self.getBoundingBox(),
 				this.orbitalStasis$pendingPlatePos
 		);
@@ -70,7 +81,8 @@ public abstract class ItemEntityMixin implements ItemEntityRemovalTracker {
 				this.orbitalStasis$pendingPlatePos,
 				this.orbitalStasis$plateContactTicks,
 				currentPos,
-				ownerPlayer.isShiftKeyDown()
+				requireCrouch,
+				!requireCrouch || crouching
 		);
 		this.orbitalStasis$pendingPlatePos = currentPos;
 		this.orbitalStasis$plateContactTicks = nextTicks;

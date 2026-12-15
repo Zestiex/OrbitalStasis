@@ -21,6 +21,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.Item;
@@ -80,6 +81,8 @@ public final class ChamberManager {
 			TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE
 	);
 
+	private static final UUID NIL_UUID = new UUID(0L, 0L);
+
 	private static final Map<ChunkTicketKey, ActiveRecallTicket> ACTIVE_TICKETS = new HashMap<>();
 
 	private ChamberManager() {
@@ -108,10 +111,28 @@ public final class ChamberManager {
 			@Nullable BlockPos currentPos,
 			boolean sneaking
 	) {
-		if (!sneaking) {
+		return nextBindTickCount(previousPos, previousTicks, currentPos, true, sneaking);
+	}
+
+	public static int nextBindTickCount(
+			@Nullable BlockPos previousPos,
+			int previousTicks,
+			@Nullable BlockPos currentPos,
+			boolean requireCrouch,
+			boolean crouching
+	) {
+		if (requireCrouch && !crouching) {
 			return 0;
 		}
 		return nextBindTickCount(previousPos, previousTicks, currentPos);
+	}
+
+	public static boolean isCrouchToBindRequired(MinecraftServer server) {
+		return StasisSavedData.get(server).isCrouchToBind();
+	}
+
+	public static boolean isPlayerCrouching(ServerPlayer player) {
+		return player.isShiftKeyDown() || player.isCrouching();
 	}
 
 	public static boolean isBindReady(int contactTicks) {
@@ -137,6 +158,24 @@ public final class ChamberManager {
 			if (intersectsPlate(level, candidate, bb)) {
 				return candidate.immutable();
 			}
+		}
+		return null;
+	}
+
+	public static @Nullable BlockPos findPlateForEntity(
+			ServerLevel level,
+			BlockPos entityBlockPos,
+			double entityY,
+			AABB bb,
+			@Nullable BlockPos preferredPos
+	) {
+		BlockPos intersecting = findIntersectingPlate(level, bb, preferredPos);
+		if (intersecting != null) {
+			return intersecting;
+		}
+		if (entityY <= entityBlockPos.getY() + 0.35D
+				&& level.getBlockState(entityBlockPos).getBlock() instanceof BasePressurePlateBlock) {
+			return entityBlockPos.immutable();
 		}
 		return null;
 	}
@@ -181,7 +220,8 @@ public final class ChamberManager {
 		if (!(hook.getPlayerOwner() instanceof ServerPlayer player)) {
 			return false;
 		}
-		if (hook.level() != player.level() || !player.isShiftKeyDown()) {
+		boolean requireCrouch = isCrouchToBindRequired(level.getServer());
+		if (hook.level() != player.level() || (requireCrouch && !isPlayerCrouching(player))) {
 			return false;
 		}
 
@@ -277,15 +317,22 @@ public final class ChamberManager {
 		if (itemEntity.isRemoved() || !isBindableGoatHorn(level.getServer(), itemEntity.getItem())) {
 			return false;
 		}
-		if (!(itemEntity.getOwner() instanceof ServerPlayer ownerPlayer)
-				|| ownerPlayer.level() != level
-				|| !ownerPlayer.isShiftKeyDown()) {
-			return false;
+		boolean requireCrouch = isCrouchToBindRequired(level.getServer());
+		UUID ownerUuid;
+		if (requireCrouch) {
+			if (!(itemEntity.getOwner() instanceof ServerPlayer ownerPlayer)
+					|| ownerPlayer.level() != level
+					|| !isPlayerCrouching(ownerPlayer)) {
+				return false;
+			}
+			ownerUuid = ownerPlayer.getUUID();
+		} else {
+			Entity owner = itemEntity.getOwner();
+			ownerUuid = owner != null ? owner.getUUID() : NIL_UUID;
 		}
 
 		UUID chamberId = UUID.randomUUID();
 		BlockPos immutablePos = pos.immutable();
-		UUID ownerUuid = ownerPlayer.getUUID();
 
 		ItemStack boundStack = itemEntity.getItem().copy();
 		RodTagHelper.setChamberId(boundStack, chamberId);

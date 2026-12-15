@@ -1,8 +1,10 @@
 package com.zestiex.orbitalstasis.core;
 
+import com.zestiex.orbitalstasis.OrbitalStasisMod;
 import com.zestiex.orbitalstasis.bridge.FishingHookHandTracker;
 import com.zestiex.orbitalstasis.bridge.PressurePlateAccess;
 import com.zestiex.orbitalstasis.data.ChamberData;
+import com.zestiex.orbitalstasis.data.CommandPlateData;
 import com.zestiex.orbitalstasis.data.PlateKey;
 import com.zestiex.orbitalstasis.data.StasisSavedData;
 import com.zestiex.orbitalstasis.util.RodTagHelper;
@@ -32,8 +34,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -143,6 +147,14 @@ public final class ChamberManager {
 			return false;
 		}
 		return bb.intersects(((PressurePlateAccess) plate).orbitalStasis$getTouchAabb().move(pos));
+	}
+
+	public static @Nullable BlockPos findStandingPressurePlate(ServerLevel level, ServerPlayer player) {
+		BlockPos feetPos = player.blockPosition();
+		if (level.getBlockState(feetPos).getBlock() instanceof BasePressurePlateBlock) {
+			return feetPos.immutable();
+		}
+		return findIntersectingPlate(level, player.getBoundingBox().inflate(0.0, 0.1, 0.0), null);
 	}
 
 	public static boolean isHookOnPlate(FishingHook hook, ChamberData chamber) {
@@ -358,6 +370,34 @@ public final class ChamberManager {
 				ticket.pendingPlateReleases.add(platePos);
 			}
 		}
+
+		CommandPlateData commandPlate = StasisSavedData.get(server).getCommandPlateAt(chamber.plateKey());
+		if (commandPlate != null) {
+			if (targetLevel.isPositionEntityTicking(platePos)) {
+				executeCommandPlate(server, targetLevel, platePos, commandPlate.command());
+			} else {
+				ticket.pendingCommands.add(new PendingCommand(platePos.immutable(), commandPlate.command()));
+			}
+		}
+	}
+
+	private static void executeCommandPlate(
+			MinecraftServer server,
+			ServerLevel targetLevel,
+			BlockPos platePos,
+			String command
+	) {
+		try {
+			server.getCommands().performPrefixedCommand(
+					server.createCommandSourceStack()
+							.withLevel(targetLevel)
+							.withPosition(Vec3.atCenterOf(platePos))
+							.withSuppressedOutput(),
+					command
+			);
+		} catch (Exception ex) {
+			OrbitalStasisMod.LOGGER.warn("Failed to execute command plate '{}' at {}", command, platePos, ex);
+		}
 	}
 
 	public static void releasePressurePlate(ServerLevel level, BlockPos pos) {
@@ -428,6 +468,19 @@ public final class ChamberManager {
 				}
 			}
 
+			if (!ticket.pendingCommands.isEmpty()) {
+				Iterator<PendingCommand> cmdIterator = ticket.pendingCommands.iterator();
+				while (cmdIterator.hasNext()) {
+					PendingCommand pending = cmdIterator.next();
+					if (targetLevel.isPositionEntityTicking(pending.platePos())
+							|| (ticket.remainingTicks <= RECALL_TICKET_DURATION_TICKS - 2
+							&& targetLevel.isLoaded(pending.platePos()))) {
+						executeCommandPlate(server, targetLevel, pending.platePos(), pending.command());
+						cmdIterator.remove();
+					}
+				}
+			}
+
 			ticket.remainingTicks--;
 			if (ticket.remainingTicks <= 0) {
 				if (!ticket.pendingPlateReleases.isEmpty()) {
@@ -436,6 +489,13 @@ public final class ChamberManager {
 						releasePressurePlate(targetLevel, platePos);
 					}
 					ticket.pendingPlateReleases.clear();
+				}
+				if (!ticket.pendingCommands.isEmpty()) {
+					targetLevel.getChunk(key.chunkPos().x(), key.chunkPos().z());
+					for (PendingCommand pending : ticket.pendingCommands) {
+						executeCommandPlate(server, targetLevel, pending.platePos(), pending.command());
+					}
+					ticket.pendingCommands.clear();
 				}
 				targetLevel.getChunkSource().removeTicketWithRadius(
 						STASIS_TICKET_TYPE,
@@ -477,12 +537,16 @@ public final class ChamberManager {
 		return null;
 	}
 
+	private record PendingCommand(BlockPos platePos, String command) {
+	}
+
 	private record ChunkTicketKey(ResourceKey<Level> dimension, ChunkPos chunkPos) {
 	}
 
 	private static final class ActiveRecallTicket {
 		int remainingTicks;
 		final Set<BlockPos> pendingPlateReleases = new HashSet<>();
+		final List<PendingCommand> pendingCommands = new ArrayList<>();
 
 		ActiveRecallTicket(int remainingTicks) {
 			this.remainingTicks = remainingTicks;

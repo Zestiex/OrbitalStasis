@@ -4,6 +4,7 @@ import com.zestiex.orbitalstasis.purpur.data.BlockPosKey;
 import com.zestiex.orbitalstasis.purpur.data.ChamberRegistry;
 import com.zestiex.orbitalstasis.purpur.data.PlateLocationKey;
 import com.zestiex.orbitalstasis.purpur.data.PurpurChamberData;
+import com.zestiex.orbitalstasis.purpur.data.PurpurCommandPlateData;
 import com.zestiex.orbitalstasis.purpur.util.ItemTagHelper;
 import com.zestiex.orbitalstasis.purpur.util.PlateGeometry;
 import org.bukkit.Bukkit;
@@ -34,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -172,6 +174,31 @@ public final class PurpurChamberManager {
 		return this.registry.isPlateLocked(plateKey(block));
 	}
 
+	public boolean hasCommandPlate(Block block) {
+		return this.registry.hasCommandPlateAt(plateKey(block));
+	}
+
+	public ChamberRegistry getRegistry() {
+		return this.registry;
+	}
+
+	public @Nullable Block findStandingPressurePlate(Player player) {
+		Block feetBlock = player.getLocation().getBlock();
+		if (PlateGeometry.isPressurePlate(feetBlock.getType())) {
+			return feetBlock;
+		}
+		BlockPosKey pos = PlateGeometry.findIntersectingPlate(
+				player.getWorld(),
+				player.getBoundingBox().expand(0.0D, 0.1D, 0.0D),
+				null
+		);
+		if (pos == null) {
+			return null;
+		}
+		Block block = player.getWorld().getBlockAt(pos.x(), pos.y(), pos.z());
+		return PlateGeometry.isPressurePlate(block.getType()) ? block : null;
+	}
+
 	public void tick() {
 		tickTrackedHooks();
 		tickTrackedHorns();
@@ -304,6 +331,23 @@ public final class PurpurChamberManager {
 			} else {
 				ticket.pendingPlateReleases.add(platePos);
 			}
+		}
+
+		PurpurCommandPlateData commandPlate = this.registry.getCommandPlateAt(chamber.plateKey());
+		if (commandPlate != null) {
+			if (isChunkEntityTicking(targetWorld, centerChunkX, centerChunkZ)) {
+				executeCommandPlate(commandPlate.command());
+			} else {
+				ticket.pendingCommands.add(new PendingCommand(platePos, commandPlate.command()));
+			}
+		}
+	}
+
+	private void executeCommandPlate(String command) {
+		try {
+			Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+		} catch (Exception ex) {
+			this.plugin.getLogger().log(Level.WARNING, "Failed to execute command plate '" + command + "'", ex);
 		}
 	}
 
@@ -639,6 +683,19 @@ public final class PurpurChamberManager {
 				}
 			}
 
+			if (!ticket.pendingCommands.isEmpty()) {
+				Iterator<PendingCommand> cmdIterator = ticket.pendingCommands.iterator();
+				while (cmdIterator.hasNext()) {
+					PendingCommand pending = cmdIterator.next();
+					if (isChunkEntityTicking(targetWorld, pending.platePos.chunkX(), pending.platePos.chunkZ())
+							|| (ticket.remainingTicks <= RECALL_TICKET_DURATION_TICKS - 2
+							&& targetWorld.isChunkLoaded(pending.platePos.chunkX(), pending.platePos.chunkZ()))) {
+						executeCommandPlate(pending.command);
+						cmdIterator.remove();
+					}
+				}
+			}
+
 			ticket.remainingTicks--;
 			if (ticket.remainingTicks <= 0) {
 				if (!ticket.pendingPlateReleases.isEmpty()) {
@@ -647,6 +704,13 @@ public final class PurpurChamberManager {
 						releasePressurePlate(targetWorld, platePos);
 					}
 					ticket.pendingPlateReleases.clear();
+				}
+				if (!ticket.pendingCommands.isEmpty()) {
+					targetWorld.getChunkAt(key.chunkX, key.chunkZ);
+					for (PendingCommand pending : ticket.pendingCommands) {
+						executeCommandPlate(pending.command);
+					}
+					ticket.pendingCommands.clear();
 				}
 				releaseAreaTickets(targetWorld, key.worldKey, key.chunkX, key.chunkZ);
 				iterator.remove();
@@ -853,9 +917,13 @@ public final class PurpurChamberManager {
 		}
 	}
 
+	private record PendingCommand(BlockPosKey platePos, String command) {
+	}
+
 	private static final class ActiveRecallTicket {
 		int remainingTicks;
 		final Set<BlockPosKey> pendingPlateReleases = new HashSet<>();
+		final List<PendingCommand> pendingCommands = new ArrayList<>();
 
 		ActiveRecallTicket(int remainingTicks) {
 			this.remainingTicks = remainingTicks;

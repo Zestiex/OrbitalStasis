@@ -1,5 +1,6 @@
 package com.zestiex.orbitalstasis;
 
+import com.zestiex.orbitalstasis.command.OrbitalStasisCommand;
 import com.zestiex.orbitalstasis.core.ChamberManager;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
@@ -17,6 +18,7 @@ public class OrbitalStasisMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		ChamberManager.registerEvents();
+		OrbitalStasisCommand.register();
 		LOGGER.info("OrbitalStasis server-side wireless stasis mod initialized");
 	}
 

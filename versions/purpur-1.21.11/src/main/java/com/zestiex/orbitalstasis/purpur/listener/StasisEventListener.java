@@ -183,7 +183,8 @@ public final class StasisEventListener implements Listener {
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onBlockPhysics(BlockPhysicsEvent event) {
 		Block block = event.getBlock();
-		if (this.manager.isPlateLocked(block) && !PlateGeometry.isPressurePlate(block.getType())) {
+		if ((this.manager.isPlateLocked(block) || this.manager.hasCommandPlate(block))
+				&& !PlateGeometry.isPressurePlate(block.getType())) {
 			this.manager.onPressurePlateRemoved(block);
 		}
 	}
@@ -252,7 +253,9 @@ public final class StasisEventListener implements Listener {
 	}
 
 	private void handlePotentialPlateRemoval(Block block) {
-		if (PlateGeometry.isPressurePlate(block.getType()) || this.manager.isPlateLocked(block)) {
+		if (PlateGeometry.isPressurePlate(block.getType())
+				|| this.manager.isPlateLocked(block)
+				|| this.manager.hasCommandPlate(block)) {
 			this.manager.onPressurePlateRemoved(block);
 		}
 	}

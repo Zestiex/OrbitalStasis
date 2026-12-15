@@ -3,6 +3,7 @@ package com.zestiex.orbitalstasis.data;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.zestiex.orbitalstasis.OrbitalStasisMod;
+import com.zestiex.orbitalstasis.util.CommandTextUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.ResourceKey;
@@ -15,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -24,8 +26,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Overworld-attached {@link SavedData} storing all active stasis chamber bindings and any
- * deferred pressure-plate unlocks awaiting chunk load.
+ * Overworld-attached {@link SavedData} storing all active stasis chamber bindings, any deferred
+ * pressure-plate unlocks awaiting chunk load, and named command pressure plates.
  */
 public final class StasisSavedData extends SavedData {
 	public static final Codec<StasisSavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -34,7 +36,10 @@ public final class StasisSavedData extends SavedData {
 					.forGetter(data -> data.chambers),
 			PlateKey.CODEC.listOf()
 					.optionalFieldOf("pending_unlocks", List.of())
-					.forGetter(data -> List.copyOf(data.pendingUnlocks))
+					.forGetter(data -> List.copyOf(data.pendingUnlocks)),
+			CommandPlateData.CODEC.listOf()
+					.optionalFieldOf("command_plates", List.of())
+					.forGetter(data -> List.copyOf(data.commandPlatesByPos.values()))
 	).apply(instance, StasisSavedData::new));
 
 	public static final SavedDataType<StasisSavedData> TYPE = new SavedDataType<>(
@@ -47,11 +52,17 @@ public final class StasisSavedData extends SavedData {
 	private final Map<UUID, ChamberData> chambers = new HashMap<>();
 	private final Map<PlateKey, Set<UUID>> plateIndex = new HashMap<>();
 	private final Set<PlateKey> pendingUnlocks = new HashSet<>();
+	private final Map<PlateKey, CommandPlateData> commandPlatesByPos = new HashMap<>();
+	private final Map<String, CommandPlateData> commandPlatesByName = new HashMap<>();
 
 	public StasisSavedData() {
 	}
 
-	private StasisSavedData(Map<UUID, ChamberData> chambers, List<PlateKey> pendingUnlocks) {
+	private StasisSavedData(
+			Map<UUID, ChamberData> chambers,
+			List<PlateKey> pendingUnlocks,
+			List<CommandPlateData> commandPlates
+	) {
 		for (Map.Entry<UUID, ChamberData> entry : chambers.entrySet()) {
 			UUID chamberId = entry.getKey();
 			ChamberData data = entry.getValue();
@@ -59,6 +70,9 @@ public final class StasisSavedData extends SavedData {
 			this.plateIndex.computeIfAbsent(data.plateKey(), ignored -> new HashSet<>()).add(chamberId);
 		}
 		this.pendingUnlocks.addAll(pendingUnlocks);
+		for (CommandPlateData commandPlate : commandPlates) {
+			indexCommandPlate(commandPlate);
+		}
 	}
 
 	public static StasisSavedData get(MinecraftServer server) {
@@ -95,6 +109,11 @@ public final class StasisSavedData extends SavedData {
 
 	public int removeAllAtPlate(PlateKey plateKey) {
 		boolean changed = this.pendingUnlocks.remove(plateKey);
+		CommandPlateData removedCommandPlate = this.commandPlatesByPos.remove(plateKey);
+		if (removedCommandPlate != null) {
+			this.commandPlatesByName.remove(CommandTextUtil.nameKey(removedCommandPlate.name()));
+			changed = true;
+		}
 		Set<UUID> boundIds = this.plateIndex.remove(plateKey);
 		int removedCount = 0;
 		if (boundIds != null) {
@@ -109,6 +128,58 @@ public final class StasisSavedData extends SavedData {
 			setDirty();
 		}
 		return removedCount;
+	}
+
+	public void addCommandPlate(CommandPlateData data) {
+		indexCommandPlate(data);
+		setDirty();
+	}
+
+	public @Nullable CommandPlateData editCommandPlate(String name, String newCommand) {
+		CommandPlateData existing = this.commandPlatesByName.get(CommandTextUtil.nameKey(name));
+		if (existing == null) {
+			return null;
+		}
+		CommandPlateData updated = new CommandPlateData(
+				existing.name(),
+				existing.dimension(),
+				existing.platePos(),
+				newCommand
+		);
+		this.commandPlatesByPos.put(updated.plateKey(), updated);
+		this.commandPlatesByName.put(CommandTextUtil.nameKey(updated.name()), updated);
+		setDirty();
+		return updated;
+	}
+
+	public @Nullable CommandPlateData removeCommandPlateByName(String name) {
+		CommandPlateData removed = this.commandPlatesByName.remove(CommandTextUtil.nameKey(name));
+		if (removed != null) {
+			this.commandPlatesByPos.remove(removed.plateKey());
+			setDirty();
+		}
+		return removed;
+	}
+
+	public @Nullable CommandPlateData getCommandPlateByName(String name) {
+		return this.commandPlatesByName.get(CommandTextUtil.nameKey(name));
+	}
+
+	public @Nullable CommandPlateData getCommandPlateAt(PlateKey plateKey) {
+		return this.commandPlatesByPos.get(plateKey);
+	}
+
+	public boolean hasCommandPlateAt(PlateKey plateKey) {
+		return this.commandPlatesByPos.containsKey(plateKey);
+	}
+
+	public List<CommandPlateData> getCommandPlatesView() {
+		if (this.commandPlatesByPos.isEmpty()) {
+			return List.of();
+		}
+		List<CommandPlateData> sorted = new ArrayList<>(this.commandPlatesByPos.values());
+		sorted.sort(Comparator.comparing(CommandPlateData::name, String.CASE_INSENSITIVE_ORDER));
+		return Collections.unmodifiableList(sorted);
 	}
 
 	public boolean isPlateLocked(PlateKey plateKey) {
@@ -149,6 +220,19 @@ public final class StasisSavedData extends SavedData {
 
 	public int pendingUnlockCount() {
 		return this.pendingUnlocks.size();
+	}
+
+	private void indexCommandPlate(CommandPlateData data) {
+		PlateKey posKey = data.plateKey();
+		CommandPlateData previousAtPos = this.commandPlatesByPos.put(posKey, data);
+		if (previousAtPos != null) {
+			this.commandPlatesByName.remove(CommandTextUtil.nameKey(previousAtPos.name()));
+		}
+		String nameKey = CommandTextUtil.nameKey(data.name());
+		CommandPlateData previousAtName = this.commandPlatesByName.put(nameKey, data);
+		if (previousAtName != null && !previousAtName.plateKey().equals(posKey)) {
+			this.commandPlatesByPos.remove(previousAtName.plateKey());
+		}
 	}
 
 	private void removeFromPlateIndex(PlateKey plateKey, UUID chamberId) {

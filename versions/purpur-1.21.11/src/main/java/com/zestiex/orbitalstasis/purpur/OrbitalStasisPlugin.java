@@ -1,5 +1,6 @@
 package com.zestiex.orbitalstasis.purpur;
 
+import com.zestiex.orbitalstasis.purpur.command.OrbitalStasisCommand;
 import com.zestiex.orbitalstasis.purpur.core.PurpurChamberManager;
 import com.zestiex.orbitalstasis.purpur.data.ChamberRegistry;
 import com.zestiex.orbitalstasis.purpur.listener.StasisEventListener;
@@ -8,6 +9,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -40,6 +42,12 @@ public final class OrbitalStasisPlugin extends JavaPlugin {
 				new StasisEventListener(this, this.manager, itemTagHelper),
 				this
 		);
+		PluginCommand command = getCommand("orbitalstasis");
+		if (command != null) {
+			OrbitalStasisCommand executor = new OrbitalStasisCommand(this.manager);
+			command.setExecutor(executor);
+			command.setTabCompleter(executor);
+		}
 		this.tickTask = Bukkit.getScheduler().runTaskTimer(this, this.manager::tick, 1L, 1L);
 
 		for (World world : Bukkit.getWorlds()) {

@@ -51,16 +51,24 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 		if (self.isRemoved() || !(self.level() instanceof ServerLevel serverLevel)) {
 			return;
 		}
-		if (!(self.getPlayerOwner() instanceof ServerPlayer player)
-				|| !player.isShiftKeyDown()
+		if (!(self.getPlayerOwner() instanceof ServerPlayer player)) {
+			this.orbitalStasis$pendingPlatePos = null;
+			this.orbitalStasis$plateContactTicks = 0;
+			return;
+		}
+		boolean requireCrouch = ChamberManager.isCrouchToBindRequired(serverLevel.getServer());
+		boolean crouching = ChamberManager.isPlayerCrouching(player);
+		if ((requireCrouch && !crouching)
 				|| !ChamberManager.hasBindableFishingRod(serverLevel.getServer(), player, this.orbitalStasis$castHand)) {
 			this.orbitalStasis$pendingPlatePos = null;
 			this.orbitalStasis$plateContactTicks = 0;
 			return;
 		}
 
-		BlockPos currentPos = ChamberManager.findIntersectingPlate(
+		BlockPos currentPos = ChamberManager.findPlateForEntity(
 				serverLevel,
+				self.blockPosition(),
+				self.getY(),
 				self.getBoundingBox(),
 				this.orbitalStasis$pendingPlatePos
 		);
@@ -68,7 +76,8 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 				this.orbitalStasis$pendingPlatePos,
 				this.orbitalStasis$plateContactTicks,
 				currentPos,
-				player.isShiftKeyDown()
+				requireCrouch,
+				crouching
 		);
 		this.orbitalStasis$pendingPlatePos = currentPos;
 		this.orbitalStasis$plateContactTicks = nextTicks;

@@ -101,4 +101,27 @@ class ChamberRegistryTest {
 		assertFalse(registry.isPlateLocked(plate));
 		assertTrue(registry.getChambersView().isEmpty());
 	}
+
+	@Test
+	void crouchToBindDefaultsToTrueAndPersistsAcrossYamlRoundTrip() {
+		ChamberRegistry registry = new ChamberRegistry();
+		assertTrue(registry.isCrouchToBind());
+
+		registry.setCrouchToBind(false);
+		assertFalse(registry.isCrouchToBind());
+		assertTrue(registry.isDirty());
+
+		String disabledYaml = registry.saveToString();
+		ChamberRegistry decodedDisabled = ChamberRegistry.loadFromString(disabledYaml);
+		assertFalse(decodedDisabled.isCrouchToBind());
+
+		decodedDisabled.setCrouchToBind(true);
+		String enabledYaml = decodedDisabled.saveToString();
+		ChamberRegistry decodedEnabled = ChamberRegistry.loadFromString(enabledYaml);
+		assertTrue(decodedEnabled.isCrouchToBind());
+
+		String legacyYaml = disabledYaml.replace("crouch_to_bind: false", "");
+		ChamberRegistry legacyDecoded = ChamberRegistry.loadFromString(legacyYaml);
+		assertTrue(legacyDecoded.isCrouchToBind());
+	}
 }

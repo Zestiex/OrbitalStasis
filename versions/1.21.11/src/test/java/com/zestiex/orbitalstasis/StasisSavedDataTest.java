@@ -77,13 +77,19 @@ class StasisSavedDataTest {
 		data.putChamber(secondId, new ChamberData(Level.OVERWORLD, plate.pos(), owner));
 		assertTrue(data.isDirty());
 		assertTrue(data.isPlateLocked(plate));
+		assertTrue(data.hasChamber(firstId));
+		assertTrue(data.hasChamber(secondId));
+		assertFalse(data.hasChamber(null));
 
 		ChamberData removedFirst = data.removeChamber(firstId);
 		assertNotNull(removedFirst);
+		assertFalse(data.hasChamber(firstId));
+		assertTrue(data.hasChamber(secondId));
 		assertTrue(data.isPlateLocked(plate));
 
 		ChamberData removedSecond = data.removeChamber(secondId);
 		assertNotNull(removedSecond);
+		assertFalse(data.hasChamber(secondId));
 		assertFalse(data.isPlateLocked(plate));
 		assertNull(data.getChamber(firstId));
 		assertNull(data.getChamber(secondId));
@@ -101,6 +107,8 @@ class StasisSavedDataTest {
 
 		int removed = data.removeAllAtPlate(plate);
 		assertEquals(2, removed);
+		assertFalse(data.hasChamber(firstId));
+		assertFalse(data.hasChamber(secondId));
 		assertFalse(data.isPlateLocked(plate));
 		assertTrue(data.getChambersView().isEmpty());
 	}

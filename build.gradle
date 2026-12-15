@@ -17,8 +17,15 @@ tasks.register('collectMc1_21_11Jars', Copy) {
 	into(layout.buildDirectory.dir('libs'))
 }
 
+tasks.register('collectPurpur1_21_11Jars', Copy) {
+	dependsOn ':purpur1_21_11:jar', ':purpur1_21_11:sourcesJar'
+	from(project(':purpur1_21_11').tasks.named('jar'))
+	from(project(':purpur1_21_11').tasks.named('sourcesJar'))
+	into(layout.buildDirectory.dir('libs'))
+}
+
 tasks.register('collectJars') {
-	dependsOn 'collectMc26_3Jars', 'collectMc1_21_11Jars'
+	dependsOn 'collectMc26_3Jars', 'collectMc1_21_11Jars', 'collectPurpur1_21_11Jars'
 }
 
 tasks.register('clean', Delete) {
@@ -26,5 +33,5 @@ tasks.register('clean', Delete) {
 }
 
 tasks.register('build') {
-	dependsOn ':mc26_3:build', ':mc1_21_11:build', 'collectJars'
+	dependsOn ':mc26_3:build', ':mc1_21_11:build', ':purpur1_21_11:build', 'collectJars'
 }

@@ -80,6 +80,10 @@ public final class StasisSavedData extends SavedData {
 		return this.chambers.get(chamberId);
 	}
 
+	public boolean hasChamber(@Nullable UUID chamberId) {
+		return chamberId != null && this.chambers.containsKey(chamberId);
+	}
+
 	public @Nullable ChamberData removeChamber(UUID chamberId) {
 		ChamberData removed = this.chambers.remove(chamberId);
 		if (removed != null) {

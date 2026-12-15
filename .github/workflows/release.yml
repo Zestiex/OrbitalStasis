@@ -19,6 +19,7 @@ on:
           - all
           - '26.3'
           - '1.21.11'
+          - 'purpur-1.21.11'
       prerelease:
         description: 'Mark as a prerelease'
         required: false
@@ -71,6 +72,7 @@ jobs:
           FAPI_26_3="$(get_prop fabric_api_26_3_version)"
           MC_1_21_11="$(get_prop mc_1_21_11_version)"
           FAPI_1_21_11="$(get_prop fabric_api_1_21_11_version)"
+          PURPUR_1_21_11="$(get_prop purpur_api_1_21_11_version)"
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             TARGET="${INPUT_TARGET:-all}"
@@ -78,6 +80,8 @@ jobs:
               TAG="${INPUT_TAG}"
             elif [[ "$TARGET" == "all" ]]; then
               TAG="v${MOD_VERSION}"
+            elif [[ "$TARGET" == "purpur-1.21.11" ]]; then
+              TAG="v${MOD_VERSION}+purpur${MC_1_21_11}"
             else
               TAG="v${MOD_VERSION}+mc${TARGET}"
             fi
@@ -87,13 +91,15 @@ jobs:
               TARGET="26.3"
             elif [[ "$TAG" == *"+mc1.21.11" ]]; then
               TARGET="1.21.11"
+            elif [[ "$TAG" == *"+purpur1.21.11" ]]; then
+              TARGET="purpur-1.21.11"
             else
               TARGET="all"
             fi
           fi
 
           if [[ ! "$TAG" =~ ^v[0-9] ]]; then
-            echo "Invalid release tag '$TAG': expected tag starting with 'v' followed by a version number (e.g. v0.1.2 or v0.1.2+mc1.21.11)." >&2
+            echo "Invalid release tag '$TAG': expected tag starting with 'v' followed by a version number (e.g. v0.3.0 or v0.3.0+mc1.21.11)." >&2
             exit 1
           fi
 
@@ -103,6 +109,9 @@ jobs:
               ;;
             1.21.11)
               ./gradlew :mc1_21_11:build collectMc1_21_11Jars
+              ;;
+            purpur-1.21.11)
+              ./gradlew :purpur1_21_11:build collectPurpur1_21_11Jars
               ;;
             all)
               ./gradlew build
@@ -122,6 +131,7 @@ jobs:
             echo "fapi_26_3=$FAPI_26_3"
             echo "mc_1_21_11=$MC_1_21_11"
             echo "fapi_1_21_11=$FAPI_1_21_11"
+            echo "purpur_1_21_11=$PURPUR_1_21_11"
           } >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
@@ -137,24 +147,30 @@ jobs:
           FAPI_26_3: ${{ steps.meta.outputs.fapi_26_3 }}
           MC_1_21_11: ${{ steps.meta.outputs.mc_1_21_11 }}
           FAPI_1_21_11: ${{ steps.meta.outputs.fapi_1_21_11 }}
+          PURPUR_1_21_11: ${{ steps.meta.outputs.purpur_1_21_11 }}
         run: |
           set -euo pipefail
 
           shopt -s nullglob
           if [[ "$TARGET" == "26.3" ]]; then
             JARS=(build/libs/*+mc26.3*.jar)
-            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_26_3})"
-            COMPAT_ROWS="| **Minecraft ${MC_26_3}** | \`25\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_26_3}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_26_3}.jar\` |"
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_26_3} Fabric)"
+            COMPAT_ROWS="| **Fabric ${MC_26_3}** | \`25\` | \`>= ${LOADER_VERSION}\` / \`${FAPI_26_3}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_26_3}.jar\` |"
           elif [[ "$TARGET" == "1.21.11" ]]; then
             JARS=(build/libs/*+mc1.21.11*.jar)
-            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_1_21_11})"
-            COMPAT_ROWS="| **Minecraft ${MC_1_21_11}** | \`21\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_1_21_11}.jar\` |"
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_1_21_11} Fabric)"
+            COMPAT_ROWS="| **Fabric ${MC_1_21_11}** | \`21\` | \`>= ${LOADER_VERSION}\` / \`${FAPI_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_1_21_11}.jar\` |"
+          elif [[ "$TARGET" == "purpur-1.21.11" ]]; then
+            JARS=(build/libs/*+purpur1.21.11*.jar)
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_1_21_11} Purpur)"
+            COMPAT_ROWS="| **Purpur ${MC_1_21_11}** | \`21\` | \`${PURPUR_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+purpur${MC_1_21_11}.jar\` |"
           else
             JARS=(build/libs/*.jar)
-            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_26_3} & ${MC_1_21_11})"
-            COMPAT_ROWS="$(printf '%s\n%s' \
-              "| **Minecraft ${MC_26_3}** | \`25\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_26_3}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_26_3}.jar\` |" \
-              "| **Minecraft ${MC_1_21_11}** | \`21\` | \`>= ${LOADER_VERSION}\` | \`${FAPI_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_1_21_11}.jar\` |"
+            TITLE="OrbitalStasis ${TAG} (Minecraft ${MC_26_3} & ${MC_1_21_11} Fabric / Purpur)"
+            COMPAT_ROWS="$(printf '%s\n%s\n%s' \
+              "| **Fabric ${MC_26_3}** | \`25\` | \`>= ${LOADER_VERSION}\` / \`${FAPI_26_3}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_26_3}.jar\` |" \
+              "| **Fabric ${MC_1_21_11}** | \`21\` | \`>= ${LOADER_VERSION}\` / \`${FAPI_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+mc${MC_1_21_11}.jar\` |" \
+              "| **Purpur ${MC_1_21_11}** | \`21\` | \`${PURPUR_1_21_11}\` | \`orbital_stasis-${MOD_VERSION}+purpur${MC_1_21_11}.jar\` |"
             )"
           fi
           shopt -u nullglob
@@ -167,15 +183,17 @@ jobs:
           NOTES="$(printf '%s\n' \
             "## OrbitalStasis ${TAG}" \
             "" \
-            "Strictly server-side Fabric mod enabling wireless fishing-rod and goat-horn ender pearl stasis chambers across dimensions, chunk unloads, item storage, and server restarts — with zero client-side installation required in multiplayer." \
+            "Strictly server-side Fabric mod and Purpur/Paper plugin enabling wireless fishing-rod and goat-horn ender pearl stasis chambers across dimensions, chunk unloads, item storage, and server restarts — with zero client-side installation required in multiplayer." \
             "" \
             "### Compatibility & Downloads" \
-            "| Target | Java | Fabric Loader | Fabric API | Mod JAR |" \
-            "| :--- | :--- | :--- | :--- | :--- |" \
+            "| Target | Java | Platform / Dependency | JAR |" \
+            "| :--- | :--- | :--- | :--- |" \
             "$COMPAT_ROWS" \
             "" \
             "### Installation" \
-            "Pick the JAR matching your Minecraft version and drop it alongside the corresponding **Fabric API** into your server's (or singleplayer client's) \`mods/\` directory. Unmodded vanilla clients can connect to servers running OrbitalStasis." \
+            "- **Fabric:** Pick the \`+mc<version>\` JAR and drop it alongside the corresponding **Fabric API** into your server's (or singleplayer client's) \`mods/\` directory." \
+            "- **Purpur / Paper 1.21.11:** Drop \`orbital_stasis-${MOD_VERSION}+purpur${MC_1_21_11}.jar\` into your server's \`plugins/\` directory." \
+            "Unmodded vanilla clients can connect to servers running OrbitalStasis." \
             "" \
             "---" \
           )"

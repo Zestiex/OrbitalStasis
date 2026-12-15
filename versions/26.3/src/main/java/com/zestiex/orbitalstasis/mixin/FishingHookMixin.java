@@ -4,6 +4,7 @@ import com.zestiex.orbitalstasis.bridge.FishingHookHandTracker;
 import com.zestiex.orbitalstasis.core.ChamberManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
@@ -25,9 +26,6 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 	private @Nullable InteractionHand orbitalStasis$castHand;
 
 	@Unique
-	private @Nullable BlockPos orbitalStasis$touchedPlateThisTick;
-
-	@Unique
 	private @Nullable BlockPos orbitalStasis$pendingPlatePos;
 
 	@Unique
@@ -43,25 +41,9 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 		this.orbitalStasis$castHand = hand;
 	}
 
-	@Override
-	public void orbitalStasis$recordPlateContact(BlockPos pos) {
-		if (this.orbitalStasis$touchedPlateThisTick == null || pos.equals(this.orbitalStasis$pendingPlatePos)) {
-			this.orbitalStasis$touchedPlateThisTick = pos.immutable();
-		}
-	}
-
 	/**
-	 * Clears the per-tick plate contact flag before {@code FishingHook#tick()} runs movement and
-	 * {@code applyEffectsFromBlocks()}.
-	 */
-	@Inject(method = "tick", at = @At("HEAD"))
-	private void orbitalStasis$onTickHead(CallbackInfo ci) {
-		this.orbitalStasis$touchedPlateThisTick = null;
-	}
-
-	/**
-	 * Advances or resets the consecutive pressure-plate contact counter and binds the bobber once
-	 * it has rested on the same plate for {@link ChamberManager#BIND_DELAY_TICKS} ticks.
+	 * Checks pressure plate bounding-box intersection directly on every server tick and binds the
+	 * bobber once it has rested on the same plate for {@link ChamberManager#BIND_DELAY_TICKS} ticks.
 	 */
 	@Inject(method = "tick", at = @At("RETURN"))
 	private void orbitalStasis$onTickReturn(CallbackInfo ci) {
@@ -69,8 +51,18 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 		if (self.isRemoved() || !(self.level() instanceof ServerLevel serverLevel)) {
 			return;
 		}
+		if (!(self.getPlayerOwner() instanceof ServerPlayer player)
+				|| !ChamberManager.hasBindableFishingRod(serverLevel.getServer(), player, this.orbitalStasis$castHand)) {
+			this.orbitalStasis$pendingPlatePos = null;
+			this.orbitalStasis$plateContactTicks = 0;
+			return;
+		}
 
-		BlockPos currentPos = this.orbitalStasis$touchedPlateThisTick;
+		BlockPos currentPos = ChamberManager.findIntersectingPlate(
+				serverLevel,
+				self.getBoundingBox(),
+				this.orbitalStasis$pendingPlatePos
+		);
 		int nextTicks = ChamberManager.nextBindTickCount(
 				this.orbitalStasis$pendingPlatePos,
 				this.orbitalStasis$plateContactTicks,

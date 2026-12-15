@@ -1,6 +1,6 @@
 # OrbitalStasis
 
-A **server-side** Fabric mod for **Minecraft 26.3** (Java 25) and **Minecraft 1.21.11** (Java 21) that makes wireless fishing-rod and goat-horn ender pearl stasis chambers work reliably across dimension changes, chunk unloads, item storage, and server restarts — working seamlessly in **both Singleplayer (integrated server / LAN) and Dedicated Servers**, with **zero client-side installation required** for multiplayer players.
+A **server-side** Fabric mod & Purpur/Paper plugin for **Minecraft 26.3** (Fabric, Java 25), **Minecraft 1.21.11** (Fabric, Java 21), and **Minecraft 1.21.11** (Purpur/Paper, Java 21) that makes wireless fishing-rod and goat-horn ender pearl stasis chambers work reliably across dimension changes, chunk unloads, item storage, and server restarts — working seamlessly in **both Singleplayer (integrated server / LAN) and Dedicated Servers**, with **zero client-side installation required** for multiplayer players.
 
 ---
 
@@ -15,19 +15,25 @@ A **server-side** Fabric mod for **Minecraft 26.3** (Java 25) and **Minecraft 1.
 
 ## Requirements & Installation
 
-| Target | Java | Fabric Loader | Fabric API | Mod JAR | Client Mod Required (Multiplayer)? |
+| Target | Java | Platform / Loader | Dependency | JAR | Client Mod Required (Multiplayer)? |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Minecraft 26.3** | `25` | `>= 0.20.1` | `0.169.0+26.3` | `orbital_stasis-0.1.2+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
-| **Minecraft 1.21.11** | `21` | `>= 0.20.1` | `0.141.7+1.21.11` | `orbital_stasis-0.1.2+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.3.0+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.3.0+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.3.0+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
 
-### Dedicated Server
+### Dedicated Server (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` with Java 25, or `1.21.11` with Java 21).
-2. Place the matching **Fabric API** and `orbital_stasis-0.1.2+mc<mc_version>.jar` into your server's `mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.3.0+mc<mc_version>.jar` into your server's `mods/` directory.
 3. Start the server normally. Unmodded vanilla clients can connect and use stasis chambers immediately.
 
-### Singleplayer / Open to LAN
+### Dedicated Server (Purpur / Paper 1.21.11)
+1. Run **Purpur 1.21.11** (or Paper 1.21.11) on Java 21.
+2. Place `orbital_stasis-0.3.0+purpur1.21.11.jar` into your server's `plugins/` directory.
+3. Start the server normally. Bindings persist in `plugins/OrbitalStasis/chambers.yml`, and unmodded vanilla clients can connect immediately.
+
+### Singleplayer / Open to LAN (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` or `1.21.11`) on your client.
-2. Place the matching **Fabric API** and `orbital_stasis-0.1.2+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.3.0+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
 3. Launch Minecraft and load any Singleplayer world (LAN guests still need zero mods).
 
 ---
@@ -63,7 +69,7 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 
 | Scenario | Behavior |
 | :--- | :--- |
-| **Stale, duplicated, or broken-chamber rod** | Right-clicking strips the invalid tag from the rod and casts a normal bobber. |
+| **Stale, duplicated, or broken-chamber rod / horn** | Right-clicking strips the invalid tag and casts/uses normally; casting or dropping a stale-tagged item on a pressure plate also re-binds it cleanly. |
 | **Bound pressure plate broken, mined, exploded, piston-pushed, or detached** | All chamber bindings at that `BlockPos` are immediately removed from the registry. |
 | **Dropped bound rod destroyed** (lava, fire, cactus, explosion, void, 5-minute despawn) | The chamber binding is removed and the pressure plate unlocks immediately (or upon next chunk load if the chamber's chunk is currently unloaded). |
 | **Shulker box / bundle containing a bound rod** | Picking up, storing, or breaking open (explosion/lava spilling items) preserves links; destroying the container intact (void or 5-minute despawn) unbinds all contained rods. |
@@ -75,15 +81,11 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 ## Technical Architecture
 
 ### 1. Zero-Entity Pressure Plate Locking
-- [`BasePressurePlateBlockMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/BasePressurePlateBlockMixin.java) & [`PressurePlateAccess`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/bridge/PressurePlateAccess.java):
-  - Injects into `BasePressurePlateBlock#entityInside` at `@At("HEAD")`: when a `FishingHook` intersects `TOUCH_AABB.move(pos)` on a `ServerLevel`, records per-tick plate contact via [`FishingHookHandTracker`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/bridge/FishingHookHandTracker.java) while allowing vanilla plate behavior until settled.
-  - Injects into `BasePressurePlateBlock#tick` and `#checkPressed` at `@At("HEAD")`: while [`ChamberManager#isPlateLocked`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) is `true`, ensures signal `15` and cancels unpowering without scheduling idle block ticks.
-- [`WeightedPressurePlateBlockMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/WeightedPressurePlateBlockMixin.java):
-  - Injects into `WeightedPressurePlateBlock#getSignalStrength` at `@At("HEAD")` to return `15` while the plate is locked.
-- [`FishingHookMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/FishingHookMixin.java) & [`FishingHookHandTracker`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/bridge/FishingHookHandTracker.java):
-  - Stores the `InteractionHand` that spawned each `FishingHook` and runs a 25-tick (`1.25s`) settle timer across `FishingHook#tick()`, invoking [`ChamberManager#tryBindBobberToPlate`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) to tag the rod, lock the plate, play `SoundEvents.LEVER_CLICK` (pitch `1.4F`), and discard the bobber.
-- [`ItemEntityMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/ItemEntityMixin.java):
-  - Also runs a 25-tick (`1.25s`) settle timer across `ItemEntity#tick()` for dropped unbound Goat Horns intersecting a pressure plate's `TOUCH_AABB`, invoking [`ChamberManager#tryBindGoatHornToPlate`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) to tag the horn, lock the plate, and play `SoundEvents.LEVER_CLICK` (pitch `1.4F`).
+- **Fabric** ([`BasePressurePlateBlockMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/BasePressurePlateBlockMixin.java), [`WeightedPressurePlateBlockMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/WeightedPressurePlateBlockMixin.java), [`FishingHookMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/FishingHookMixin.java), & [`ItemEntityMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/ItemEntityMixin.java)):
+  - Checks `TOUCH_AABB.move(pos)` intersection directly on every server tick for active `FishingHook` and dropped `GOAT_HORN` `ItemEntity` instances, advancing a 25-tick (`1.25s`) settle timer before calling `ChamberManager#tryBindBobberToPlate` or `tryBindGoatHornToPlate`, tagging the item, forcing signal `15`, playing `SoundEvents.LEVER_CLICK` (pitch `1.4F`), discarding the bobber (clearing `player.fishing` and syncing inventory immediately), and allowing stale-tagged items to re-bind.
+  - Injects into `BasePressurePlateBlock#tick` / `#checkPressed` and `WeightedPressurePlateBlock#getSignalStrength` while [`ChamberManager#isPlateLocked`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/core/ChamberManager.java) is `true`, keeping the plate locked at signal `15` without idle block ticks.
+- **Purpur 1.21.11** ([`PurpurChamberManager`](versions/purpur-1.21.11/src/main/java/com/zestiex/orbitalstasis/purpur/core/PurpurChamberManager.java), [`PlateGeometry`](versions/purpur-1.21.11/src/main/java/com/zestiex/orbitalstasis/purpur/util/PlateGeometry.java), & [`StasisEventListener`](versions/purpur-1.21.11/src/main/java/com/zestiex/orbitalstasis/purpur/listener/StasisEventListener.java)):
+  - Tracks active `FishHook` and dropped `GOAT_HORN` entities via events, runs the exact same 25-tick `TOUCH_AABB` settle timer in a 1-tick Bukkit task, stores the UUID in `PersistentDataContainer`, locks plates via `Powerable`/`AnaloguePowerable` + `BlockRedstoneEvent`, and handles 10-tick chunk recall tickets using `World#addPluginChunkTicket` across a 3×3 chunk area (`ENTITY_TICKING`).
 
 ### 2. On-Demand Chunk Ticketing & Recall Sequence
 - [`FishingRodItemMixin`](versions/26.3/src/main/java/com/zestiex/orbitalstasis/mixin/FishingRodItemMixin.java):
@@ -143,9 +145,12 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 │   ├── 26.3/
 │   │   ├── build.gradle
 │   │   └── src/ ... (Java 25, Fabric Loom)
-│   └── 1.21.11/
+│   ├── 1.21.11/
+│   │   ├── build.gradle
+│   │   └── src/ ... (Java 21, Fabric Loom Remap)
+│   └── purpur-1.21.11/
 │       ├── build.gradle
-│       └── src/ ... (Java 21, Fabric Loom Remap)
+│       └── src/ ... (Java 21, Purpur/Paper API)
 └── LICENSE
 ```
 
@@ -154,35 +159,37 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 ## Building & Testing
 
 ```bash
-# Build, test, and collect both 26.3 and 1.21.11 mod JARs into build/libs/
+# Build, test, and collect Fabric 26.3, Fabric 1.21.11, and Purpur 1.21.11 JARs into build/libs/
 ./gradlew build
 
-# Build and test a single Minecraft target
+# Build and test a single target
 ./gradlew :mc26_3:build collectMc26_3Jars
 ./gradlew :mc1_21_11:build collectMc1_21_11Jars
+./gradlew :purpur1_21_11:build collectPurpur1_21_11Jars
 
-# Launch a local dedicated server for manual testing
+# Launch a local Fabric dedicated server for manual testing
 ./gradlew :mc26_3:runServer
 ./gradlew :mc1_21_11:runServer
 ```
 
-The built mod JARs are collected into `build/libs/`:
-- `orbital_stasis-0.1.2+mc26.3.jar`
-- `orbital_stasis-0.1.2+mc1.21.11.jar`
+The built JARs are collected into `build/libs/`:
+- `orbital_stasis-0.3.0+mc26.3.jar`
+- `orbital_stasis-0.3.0+mc1.21.11.jar`
+- `orbital_stasis-0.3.0+purpur1.21.11.jar`
 
-### Test Suites (Run for Each Target)
-- [`BindDelayTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/BindDelayTest.java): Verifies the 25-tick (`1.25s`) settle threshold and resets when leaving or switching pressure plates.
-- [`StasisSavedDataTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java): `Codec` / `NbtOps` serialization round-trips across Overworld/Nether/End, multi-item plate lock reference counting, `removeAllAtPlate`, and chunk-scoped `pending_unlocks`.
-- [`RodTagHelperTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java): NBT tag read/write/clear lifecycle, malformed UUID handling, `CustomData` preservation of unrelated keys, and bindable item / goat-horn eligibility checks.
-- [`ChamberTicketConfigTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/ChamberTicketConfigTest.java): Verifies `RECALL_TICKET_RADIUS == 2` resolves to chunk level `31` (`ChunkLevel.isEntityTicking(31)`), `RECALL_TICKET_DURATION_TICKS == 10`, and `STASIS_TICKET_TYPE` flags (`doesLoad`, `doesSimulate`, `shouldKeepDimensionActive`, non-persistent).
-- [`ModMetadataTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/ModMetadataTest.java): Verifies `fabric.mod.json` uses `"environment": "*"` with the `main` entrypoint and target-specific `minecraft`/`java` bounds, and `orbital_stasis.mixins.json` registers all 9 mixins under `"mixins"` so both Singleplayer and Dedicated Servers load the mod.
+### Test Suites
+- [`BindDelayTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/BindDelayTest.java) & [`BindDelayTest` (Purpur)](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/BindDelayTest.java): Verifies the 25-tick (`1.25s`) settle threshold and resets when leaving or switching pressure plates.
+- [`StasisSavedDataTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/StasisSavedDataTest.java) & [`ChamberRegistryTest`](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/ChamberRegistryTest.java): Serialization round-trips across Overworld/Nether/End, multi-item plate lock reference counting, `removeAllAtPlate`, `hasChamber`, and chunk-scoped `pending_unlocks`.
+- [`RodTagHelperTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/RodTagHelperTest.java) & [`ItemTagHelperTest`](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/ItemTagHelperTest.java): Tag read/write/clear lifecycle, malformed UUID handling, bindable item / goat-horn eligibility checks, and re-binding stale-tagged items.
+- [`ChamberTicketConfigTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/ChamberTicketConfigTest.java) & [`PlateGeometryTest`](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/PlateGeometryTest.java): Verifies recall ticket configuration (`level 31`, `10` ticks) and `TOUCH_AABB` intersection geometry.
+- [`ModMetadataTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/ModMetadataTest.java) & [`PluginMetadataTest`](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/PluginMetadataTest.java): Verifies `fabric.mod.json`, `orbital_stasis.mixins.json`, and `plugin.yml` metadata.
 
 ### Creating a Release
 
-The [Release workflow](.github/workflows/release.yml) automatically compiles, tests, and publishes a GitHub Release with attached mod JARs:
+The [Release workflow](.github/workflows/release.yml) automatically compiles, tests, and publishes a GitHub Release with attached JARs:
 
-- **Combined release (both 26.3 & 1.21.11 JARs):** Push a tag `v0.1.2` (or run **Actions → Release → Run workflow** with `target: all`).
-- **Single-version release:** Push `v0.1.2+mc26.3` or `v0.1.2+mc1.21.11` (or select `target: 26.3` / `target: 1.21.11` in **Actions → Release → Run workflow**).
+- **Combined release (all 3 JARs):** Push a tag `v0.3.0` (or run **Actions → Release → Run workflow** with `target: all`).
+- **Single-version release:** Push `v0.3.0+mc26.3`, `v0.3.0+mc1.21.11`, or `v0.3.0+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
 
 ---
 

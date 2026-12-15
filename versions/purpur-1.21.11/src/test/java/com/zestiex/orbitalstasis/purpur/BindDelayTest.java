@@ -1,0 +1,45 @@
+package com.zestiex.orbitalstasis.purpur;
+
+import com.zestiex.orbitalstasis.purpur.core.PurpurChamberManager;
+import com.zestiex.orbitalstasis.purpur.data.BlockPosKey;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BindDelayTest {
+	@Test
+	void bindDelayIsTwentyFiveTicks() {
+		assertEquals(25, PurpurChamberManager.BIND_DELAY_TICKS);
+		assertEquals(10, PurpurChamberManager.RECALL_TICKET_DURATION_TICKS);
+		assertEquals(1, PurpurChamberManager.RECALL_TICKET_RADIUS);
+	}
+
+	@Test
+	void bindsAfterTwentyFiveConsecutiveTicksOnSamePlate() {
+		BlockPosKey platePos = new BlockPosKey(12, 64, -8);
+		BlockPosKey trackedPos = null;
+		int ticks = 0;
+
+		for (int i = 1; i < PurpurChamberManager.BIND_DELAY_TICKS; i++) {
+			ticks = PurpurChamberManager.nextBindTickCount(trackedPos, ticks, platePos);
+			trackedPos = platePos;
+			assertEquals(i, ticks);
+			assertFalse(PurpurChamberManager.isBindReady(ticks));
+		}
+
+		ticks = PurpurChamberManager.nextBindTickCount(trackedPos, ticks, platePos);
+		assertEquals(PurpurChamberManager.BIND_DELAY_TICKS, ticks);
+		assertTrue(PurpurChamberManager.isBindReady(ticks));
+	}
+
+	@Test
+	void leavingOrChangingPlateResetsTimer() {
+		BlockPosKey firstPlate = new BlockPosKey(0, 64, 0);
+		BlockPosKey otherPlate = new BlockPosKey(1, 64, 0);
+
+		assertEquals(0, PurpurChamberManager.nextBindTickCount(firstPlate, 15, null));
+		assertEquals(1, PurpurChamberManager.nextBindTickCount(firstPlate, 15, otherPlate));
+	}
+}

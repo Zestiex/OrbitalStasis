@@ -5,11 +5,13 @@ import com.zestiex.orbitalstasis.core.ChamberManager;
 import com.zestiex.orbitalstasis.data.ChamberData;
 import com.zestiex.orbitalstasis.util.RodTagHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -50,9 +52,23 @@ public abstract class FishingRodItemMixin {
 		}
 
 		RodTagHelper.clearChamberId(stack);
+		if (player instanceof ServerPlayer serverPlayer) {
+			serverPlayer.containerMenu.broadcastChanges();
+		}
 		ChamberData chamber = ChamberManager.consumeChamber(serverLevel.getServer(), chamberId);
 		if (chamber == null) {
 			return;
+		}
+
+		FishingHook activeHook = player.fishing;
+		if (activeHook != null) {
+			InteractionHand hookHand = ((FishingHookHandTracker) activeHook).orbitalStasis$getCastHand();
+			if (hookHand == hand || ChamberManager.isHookOnPlate(activeHook, chamber)) {
+				activeHook.discard();
+				if (player.fishing == activeHook) {
+					player.fishing = null;
+				}
+			}
 		}
 
 		level.playSound(

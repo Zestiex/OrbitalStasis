@@ -167,8 +167,12 @@ public final class PurpurChamberManager {
 		this.trackedHooks.remove(hookUuid);
 	}
 
+	public static boolean shouldTrackHornItem(boolean dead, @Nullable Material material) {
+		return !dead && material == Material.GOAT_HORN;
+	}
+
 	public void trackHornItem(Item item) {
-		if (item.isValid() && item.getItemStack().getType() == Material.GOAT_HORN) {
+		if (shouldTrackHornItem(item.isDead(), item.getItemStack().getType())) {
 			this.trackedHorns.putIfAbsent(item.getUniqueId(), new TrackedHorn());
 		}
 	}
@@ -252,6 +256,7 @@ public final class PurpurChamberManager {
 
 		this.itemTagHelper.clearChamberId(stack);
 		player.getInventory().setItem(hand, stack);
+		player.updateInventory();
 
 		PurpurChamberData chamber = this.registry.removeChamber(chamberId);
 		if (chamber == null) {
@@ -282,6 +287,7 @@ public final class PurpurChamberManager {
 
 		this.itemTagHelper.clearChamberId(stack);
 		player.getInventory().setItem(hand, stack);
+		player.updateInventory();
 
 		PurpurChamberData chamber = this.registry.removeChamber(chamberId);
 		if (chamber != null) {

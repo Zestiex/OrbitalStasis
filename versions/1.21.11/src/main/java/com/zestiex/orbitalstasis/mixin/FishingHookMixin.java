@@ -52,6 +52,7 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 			return;
 		}
 		if (!(self.getPlayerOwner() instanceof ServerPlayer player)
+				|| !player.isShiftKeyDown()
 				|| !ChamberManager.hasBindableFishingRod(serverLevel.getServer(), player, this.orbitalStasis$castHand)) {
 			this.orbitalStasis$pendingPlatePos = null;
 			this.orbitalStasis$plateContactTicks = 0;
@@ -66,7 +67,8 @@ public abstract class FishingHookMixin implements FishingHookHandTracker {
 		int nextTicks = ChamberManager.nextBindTickCount(
 				this.orbitalStasis$pendingPlatePos,
 				this.orbitalStasis$plateContactTicks,
-				currentPos
+				currentPos,
+				player.isShiftKeyDown()
 		);
 		this.orbitalStasis$pendingPlatePos = currentPos;
 		this.orbitalStasis$plateContactTicks = nextTicks;

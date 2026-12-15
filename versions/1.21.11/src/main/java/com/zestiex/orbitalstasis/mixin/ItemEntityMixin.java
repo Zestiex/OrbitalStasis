@@ -4,6 +4,7 @@ import com.zestiex.orbitalstasis.bridge.ItemEntityRemovalTracker;
 import com.zestiex.orbitalstasis.core.ChamberManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -51,7 +52,10 @@ public abstract class ItemEntityMixin implements ItemEntityRemovalTracker {
 		if (self.isRemoved() || !(self.level() instanceof ServerLevel serverLevel)) {
 			return;
 		}
-		if (!ChamberManager.isBindableGoatHorn(serverLevel.getServer(), self.getItem())) {
+		if (!ChamberManager.isBindableGoatHorn(serverLevel.getServer(), self.getItem())
+				|| !(self.getOwner() instanceof ServerPlayer ownerPlayer)
+				|| ownerPlayer.level() != serverLevel
+				|| !ownerPlayer.isShiftKeyDown()) {
 			this.orbitalStasis$pendingPlatePos = null;
 			this.orbitalStasis$plateContactTicks = 0;
 			return;
@@ -65,7 +69,8 @@ public abstract class ItemEntityMixin implements ItemEntityRemovalTracker {
 		int nextTicks = ChamberManager.nextBindTickCount(
 				this.orbitalStasis$pendingPlatePos,
 				this.orbitalStasis$plateContactTicks,
-				currentPos
+				currentPos,
+				ownerPlayer.isShiftKeyDown()
 		);
 		this.orbitalStasis$pendingPlatePos = currentPos;
 		this.orbitalStasis$plateContactTicks = nextTicks;

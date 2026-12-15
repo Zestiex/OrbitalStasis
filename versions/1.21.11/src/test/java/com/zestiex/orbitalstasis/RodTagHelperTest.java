@@ -93,4 +93,20 @@ class RodTagHelperTest {
 		assertFalse(ChamberManager.isUnboundGoatHorn(Items.GOAT_HORN, 0, false));
 		assertFalse(ChamberManager.isUnboundGoatHorn(Items.FISHING_ROD, 1, false));
 	}
+
+	@Test
+	void allowsRebindingFishingRodAndGoatHornWhenChamberIsStale() {
+		UUID activeId = UUID.randomUUID();
+		UUID staleId = UUID.randomUUID();
+
+		assertTrue(ChamberManager.isBindableFishingRod(Items.FISHING_ROD, null, id -> true));
+		assertFalse(ChamberManager.isBindableFishingRod(Items.FISHING_ROD, activeId, id -> id.equals(activeId)));
+		assertTrue(ChamberManager.isBindableFishingRod(Items.FISHING_ROD, staleId, id -> id.equals(activeId)));
+		assertFalse(ChamberManager.isBindableFishingRod(Items.STICK, null, id -> false));
+
+		assertTrue(ChamberManager.isBindableGoatHorn(Items.GOAT_HORN, 1, null, id -> true));
+		assertFalse(ChamberManager.isBindableGoatHorn(Items.GOAT_HORN, 1, activeId, id -> id.equals(activeId)));
+		assertTrue(ChamberManager.isBindableGoatHorn(Items.GOAT_HORN, 1, staleId, id -> id.equals(activeId)));
+		assertFalse(ChamberManager.isBindableGoatHorn(Items.GOAT_HORN, 2, staleId, id -> false));
+	}
 }

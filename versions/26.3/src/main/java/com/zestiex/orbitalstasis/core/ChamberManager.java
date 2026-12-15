@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -31,6 +32,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.phys.AABB;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Coordinates binding fishing rods to pressure plates, enforcing locked plate states without
@@ -102,6 +105,48 @@ public final class ChamberManager {
 		return contactTicks >= BIND_DELAY_TICKS;
 	}
 
+	public static @Nullable BlockPos findIntersectingPlate(
+			ServerLevel level,
+			AABB bb,
+			@Nullable BlockPos preferredPos
+	) {
+		if (preferredPos != null && intersectsPlate(level, preferredPos, bb)) {
+			return preferredPos;
+		}
+		for (BlockPos candidate : BlockPos.betweenClosed(
+				Mth.floor(bb.minX),
+				Mth.floor(bb.minY),
+				Mth.floor(bb.minZ),
+				Mth.floor(bb.maxX),
+				Mth.floor(bb.maxY),
+				Mth.floor(bb.maxZ)
+		)) {
+			if (intersectsPlate(level, candidate, bb)) {
+				return candidate.immutable();
+			}
+		}
+		return null;
+	}
+
+	public static boolean intersectsPlate(ServerLevel level, BlockPos pos, AABB bb) {
+		BlockState state = level.getBlockState(pos);
+		if (!(state.getBlock() instanceof BasePressurePlateBlock plate)) {
+			return false;
+		}
+		return bb.intersects(((PressurePlateAccess) plate).orbitalStasis$getTouchAabb().move(pos));
+	}
+
+	public static boolean isHookOnPlate(FishingHook hook, ChamberData chamber) {
+		if (hook.isRemoved() || !(hook.level() instanceof ServerLevel serverLevel)) {
+			return false;
+		}
+		if (!serverLevel.dimension().equals(chamber.dimension())) {
+			return false;
+		}
+		return hook.blockPosition().equals(chamber.platePos())
+				|| intersectsPlate(serverLevel, chamber.platePos(), hook.getBoundingBox());
+	}
+
 	public static boolean tryBindBobberToPlate(
 			ServerLevel level,
 			BlockPos pos,
@@ -115,9 +160,12 @@ public final class ChamberManager {
 		if (!(hook.getPlayerOwner() instanceof ServerPlayer player)) {
 			return false;
 		}
+		if (hook.level() != player.level()) {
+			return false;
+		}
 
 		InteractionHand castHand = ((FishingHookHandTracker) hook).orbitalStasis$getCastHand();
-		ItemStack rodStack = findUnboundFishingRod(player, castHand);
+		ItemStack rodStack = findBindableFishingRod(level.getServer(), player, castHand);
 		if (rodStack == null) {
 			return false;
 		}
@@ -141,7 +189,52 @@ public final class ChamberManager {
 				BIND_CLICK_PITCH
 		);
 		hook.discard();
+		if (player.fishing == hook) {
+			player.fishing = null;
+		}
+		player.containerMenu.broadcastChanges();
 		return true;
+	}
+
+	public static boolean isBindableFishingRod(
+			@Nullable Item item,
+			@Nullable UUID chamberId,
+			Predicate<UUID> isChamberActive
+	) {
+		return item == Items.FISHING_ROD && (chamberId == null || !isChamberActive.test(chamberId));
+	}
+
+	public static boolean isBindableGoatHorn(
+			@Nullable Item item,
+			int count,
+			@Nullable UUID chamberId,
+			Predicate<UUID> isChamberActive
+	) {
+		return item == Items.GOAT_HORN && count == 1 && (chamberId == null || !isChamberActive.test(chamberId));
+	}
+
+	public static boolean isBindableFishingRod(MinecraftServer server, ItemStack stack) {
+		if (stack.isEmpty()) {
+			return false;
+		}
+		StasisSavedData data = StasisSavedData.get(server);
+		return isBindableFishingRod(stack.getItem(), RodTagHelper.getChamberId(stack), data::hasChamber);
+	}
+
+	public static boolean isBindableGoatHorn(MinecraftServer server, ItemStack stack) {
+		if (stack.isEmpty()) {
+			return false;
+		}
+		StasisSavedData data = StasisSavedData.get(server);
+		return isBindableGoatHorn(stack.getItem(), stack.getCount(), RodTagHelper.getChamberId(stack), data::hasChamber);
+	}
+
+	public static boolean hasBindableFishingRod(
+			MinecraftServer server,
+			ServerPlayer player,
+			@Nullable InteractionHand preferredHand
+	) {
+		return findBindableFishingRod(server, player, preferredHand) != null;
 	}
 
 	public static boolean isUnboundGoatHorn(@Nullable Item item, int count, boolean hasChamberId) {
@@ -160,7 +253,7 @@ public final class ChamberManager {
 			BasePressurePlateBlock plate,
 			ItemEntity itemEntity
 	) {
-		if (itemEntity.isRemoved() || !isUnboundGoatHorn(itemEntity.getItem())) {
+		if (itemEntity.isRemoved() || !isBindableGoatHorn(level.getServer(), itemEntity.getItem())) {
 			return false;
 		}
 
@@ -349,26 +442,26 @@ public final class ChamberManager {
 		}
 	}
 
-	private static @Nullable ItemStack findUnboundFishingRod(ServerPlayer player, @Nullable InteractionHand preferredHand) {
+	private static @Nullable ItemStack findBindableFishingRod(
+			MinecraftServer server,
+			ServerPlayer player,
+			@Nullable InteractionHand preferredHand
+	) {
 		if (preferredHand != null) {
 			ItemStack preferred = player.getItemInHand(preferredHand);
-			if (isUnboundFishingRod(preferred)) {
+			if (isBindableFishingRod(server, preferred)) {
 				return preferred;
 			}
 		}
 		ItemStack mainHand = player.getItemInHand(InteractionHand.MAIN_HAND);
-		if (isUnboundFishingRod(mainHand)) {
+		if (isBindableFishingRod(server, mainHand)) {
 			return mainHand;
 		}
 		ItemStack offHand = player.getItemInHand(InteractionHand.OFF_HAND);
-		if (isUnboundFishingRod(offHand)) {
+		if (isBindableFishingRod(server, offHand)) {
 			return offHand;
 		}
 		return null;
-	}
-
-	private static boolean isUnboundFishingRod(ItemStack stack) {
-		return !stack.isEmpty() && stack.is(Items.FISHING_ROD) && !RodTagHelper.hasChamberId(stack);
 	}
 
 	private record ChunkTicketKey(ResourceKey<Level> dimension, ChunkPos chunkPos) {

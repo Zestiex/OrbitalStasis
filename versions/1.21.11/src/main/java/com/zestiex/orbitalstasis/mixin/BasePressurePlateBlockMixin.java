@@ -1,14 +1,11 @@
 package com.zestiex.orbitalstasis.mixin;
 
-import com.zestiex.orbitalstasis.bridge.FishingHookHandTracker;
 import com.zestiex.orbitalstasis.bridge.PressurePlateAccess;
 import com.zestiex.orbitalstasis.core.ChamberManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.InsideBlockEffectApplier;
-import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,8 +20,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Intercepts pressure plate entity collisions, scheduled unpower ticks, and state updates
- * to bind fishing bobbers and hold bound plates powered without marker entities.
+ * Intercepts pressure plate scheduled unpower ticks and state updates to hold bound plates
+ * powered without marker entities and expose plate helpers to {@link ChamberManager}.
  */
 @Mixin(BasePressurePlateBlock.class)
 public abstract class BasePressurePlateBlockMixin implements PressurePlateAccess {
@@ -78,29 +75,6 @@ public abstract class BasePressurePlateBlockMixin implements PressurePlateAccess
 	@Override
 	public AABB orbitalStasis$getTouchAabb() {
 		return TOUCH_AABB;
-	}
-
-	/**
-	 * Records per-tick contact between a fishing bobber and this pressure plate while letting
-	 * vanilla entity-inside behavior run naturally; {@link FishingHookMixin} binds the chamber once
-	 * the bobber rests on the plate for {@link ChamberManager#BIND_DELAY_TICKS} ticks.
-	 */
-	@Inject(method = "entityInside", at = @At("HEAD"))
-	private void orbitalStasis$onEntityInside(
-			BlockState state,
-			Level level,
-			BlockPos pos,
-			Entity entity,
-			InsideBlockEffectApplier applier,
-			boolean isPrecise,
-			CallbackInfo ci
-	) {
-		if (level instanceof ServerLevel
-				&& entity instanceof FishingHook hook
-				&& !hook.isRemoved()
-				&& hook.getBoundingBox().intersects(TOUCH_AABB.move(pos))) {
-			((FishingHookHandTracker) hook).orbitalStasis$recordPlateContact(pos);
-		}
 	}
 
 	/**

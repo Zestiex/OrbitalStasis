@@ -56,8 +56,6 @@ public final class PurpurChamberManager {
 	public static final int RECALL_TICKET_DURATION_TICKS = 10;
 	public static final int RECALL_TICKET_RADIUS = 1;
 
-	private static final UUID NIL_UUID = new UUID(0L, 0L);
-
 	private final Plugin plugin;
 	private final ChamberRegistry registry;
 	private final ItemTagHelper itemTagHelper;
@@ -90,6 +88,18 @@ public final class PurpurChamberManager {
 			return 0;
 		}
 		return currentPos.equals(previousPos) ? previousTicks + 1 : 1;
+	}
+
+	public static int nextBindTickCount(
+			@Nullable BlockPosKey previousPos,
+			int previousTicks,
+			@Nullable BlockPosKey currentPos,
+			boolean sneaking
+	) {
+		if (!sneaking) {
+			return 0;
+		}
+		return nextBindTickCount(previousPos, previousTicks, currentPos);
 	}
 
 	public static boolean isBindReady(int contactTicks) {
@@ -427,7 +437,10 @@ public final class PurpurChamberManager {
 
 			TrackedHook tracked = entry.getValue();
 			Player player = Bukkit.getPlayer(tracked.ownerUuid);
-			if (player == null || !player.isOnline() || !player.getWorld().equals(hook.getWorld())) {
+			if (player == null
+					|| !player.isOnline()
+					|| !player.getWorld().equals(hook.getWorld())
+					|| !player.isSneaking()) {
 				tracked.pendingPlatePos = null;
 				tracked.plateContactTicks = 0;
 				continue;
@@ -445,7 +458,12 @@ public final class PurpurChamberManager {
 					hook.getBoundingBox(),
 					tracked.pendingPlatePos
 			);
-			int nextTicks = nextBindTickCount(tracked.pendingPlatePos, tracked.plateContactTicks, currentPos);
+			int nextTicks = nextBindTickCount(
+					tracked.pendingPlatePos,
+					tracked.plateContactTicks,
+					currentPos,
+					player.isSneaking()
+			);
 			tracked.pendingPlatePos = currentPos;
 			tracked.plateContactTicks = nextTicks;
 
@@ -468,6 +486,9 @@ public final class PurpurChamberManager {
 			EquipmentSlot rodHand,
 			FishHook hook
 	) {
+		if (!player.isSneaking()) {
+			return false;
+		}
 		ItemStack rodStack = player.getInventory().getItem(rodHand);
 		if (!isBindableFishingRod(rodStack)) {
 			return false;
@@ -511,7 +532,13 @@ public final class PurpurChamberManager {
 				continue;
 			}
 			TrackedHorn tracked = entry.getValue();
-			if (!isBindableGoatHorn(item.getItemStack())) {
+			UUID throwerId = item.getThrower();
+			Player thrower = throwerId != null ? Bukkit.getPlayer(throwerId) : null;
+			if (!isBindableGoatHorn(item.getItemStack())
+					|| thrower == null
+					|| !thrower.isOnline()
+					|| !thrower.getWorld().equals(item.getWorld())
+					|| !thrower.isSneaking()) {
 				tracked.pendingPlatePos = null;
 				tracked.plateContactTicks = 0;
 				continue;
@@ -522,7 +549,12 @@ public final class PurpurChamberManager {
 					item.getBoundingBox(),
 					tracked.pendingPlatePos
 			);
-			int nextTicks = nextBindTickCount(tracked.pendingPlatePos, tracked.plateContactTicks, currentPos);
+			int nextTicks = nextBindTickCount(
+					tracked.pendingPlatePos,
+					tracked.plateContactTicks,
+					currentPos,
+					thrower.isSneaking()
+			);
 			tracked.pendingPlatePos = currentPos;
 			tracked.plateContactTicks = nextTicks;
 
@@ -542,9 +574,17 @@ public final class PurpurChamberManager {
 		if (!itemEntity.isValid() || !isBindableGoatHorn(stack)) {
 			return false;
 		}
+		UUID throwerId = itemEntity.getThrower();
+		Player thrower = throwerId != null ? Bukkit.getPlayer(throwerId) : null;
+		if (thrower == null
+				|| !thrower.isOnline()
+				|| !thrower.getWorld().equals(itemEntity.getWorld())
+				|| !thrower.isSneaking()) {
+			return false;
+		}
 
 		UUID chamberId = UUID.randomUUID();
-		UUID ownerUuid = itemEntity.getThrower() != null ? itemEntity.getThrower() : NIL_UUID;
+		UUID ownerUuid = thrower.getUniqueId();
 
 		ItemStack boundStack = stack.clone();
 		this.itemTagHelper.setChamberId(boundStack, chamberId);

@@ -17,23 +17,23 @@ A **server-side** Fabric mod & Purpur/Paper plugin for **Minecraft 26.3** (Fabri
 
 | Target | Java | Platform / Loader | Dependency | JAR | Client Mod Required (Multiplayer)? |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.3.0+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
-| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.3.0+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
-| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.3.0+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 26.3** | `25` | Fabric Loader `>= 0.20.1` | Fabric API `0.169.0+26.3` | `orbital_stasis-0.3.1+mc26.3.jar` | **No** (unmodded vanilla clients can join) |
+| **Fabric 1.21.11** | `21` | Fabric Loader `>= 0.20.1` | Fabric API `0.141.7+1.21.11` | `orbital_stasis-0.3.1+mc1.21.11.jar` | **No** (unmodded vanilla clients can join) |
+| **Purpur 1.21.11** | `21` | Purpur / Paper `1.21.11` | None | `orbital_stasis-0.3.1+purpur1.21.11.jar` | **No** (unmodded vanilla clients can join) |
 
 ### Dedicated Server (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` with Java 25, or `1.21.11` with Java 21).
-2. Place the matching **Fabric API** and `orbital_stasis-0.3.0+mc<mc_version>.jar` into your server's `mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.3.1+mc<mc_version>.jar` into your server's `mods/` directory.
 3. Start the server normally. Unmodded vanilla clients can connect and use stasis chambers immediately.
 
 ### Dedicated Server (Purpur / Paper 1.21.11)
 1. Run **Purpur 1.21.11** (or Paper 1.21.11) on Java 21.
-2. Place `orbital_stasis-0.3.0+purpur1.21.11.jar` into your server's `plugins/` directory.
+2. Place `orbital_stasis-0.3.1+purpur1.21.11.jar` into your server's `plugins/` directory.
 3. Start the server normally. Bindings persist in `plugins/OrbitalStasis/chambers.yml`, and unmodded vanilla clients can connect immediately.
 
 ### Singleplayer / Open to LAN (Fabric)
 1. Install **Fabric Loader** (`>= 0.20.1`) for your Minecraft version (`26.3` or `1.21.11`) on your client.
-2. Place the matching **Fabric API** and `orbital_stasis-0.3.0+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
+2. Place the matching **Fabric API** and `orbital_stasis-0.3.1+mc<mc_version>.jar` into your `.minecraft/mods/` directory.
 3. Launch Minecraft and load any Singleplayer world (LAN guests still need zero mods).
 
 ---
@@ -174,9 +174,9 @@ Right-click (`use`) the bound fishing rod or Goat Horn anywhere, in any dimensio
 ```
 
 The built JARs are collected into `build/libs/`:
-- `orbital_stasis-0.3.0+mc26.3.jar`
-- `orbital_stasis-0.3.0+mc1.21.11.jar`
-- `orbital_stasis-0.3.0+purpur1.21.11.jar`
+- `orbital_stasis-0.3.1+mc26.3.jar`
+- `orbital_stasis-0.3.1+mc1.21.11.jar`
+- `orbital_stasis-0.3.1+purpur1.21.11.jar`
 
 ### Test Suites
 - [`BindDelayTest`](versions/26.3/src/test/java/com/zestiex/orbitalstasis/BindDelayTest.java) & [`BindDelayTest` (Purpur)](versions/purpur-1.21.11/src/test/java/com/zestiex/orbitalstasis/purpur/BindDelayTest.java): Verifies the 25-tick (`1.25s`) settle threshold and resets when leaving or switching pressure plates.
@@ -189,8 +189,8 @@ The built JARs are collected into `build/libs/`:
 
 The [Release workflow](.github/workflows/release.yml) automatically compiles, tests, and publishes a GitHub Release with attached JARs:
 
-- **Combined release (all 3 JARs):** Push a tag `v0.3.0` (or run **Actions → Release → Run workflow** with `target: all`).
-- **Single-version release:** Push `v0.3.0+mc26.3`, `v0.3.0+mc1.21.11`, or `v0.3.0+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
+- **Combined release (all 3 JARs):** Push a tag `v0.3.1` (or run **Actions → Release → Run workflow** with `target: all`).
+- **Single-version release:** Push `v0.3.1+mc26.3`, `v0.3.1+mc1.21.11`, or `v0.3.1+purpur1.21.11` (or select `target` in **Actions → Release → Run workflow**).
 
 ---
 
